@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.env
+dist/
+build/
+*.egg-info/
+tmp_test_outputs/
+ejemplos_prueba/
+.ai-detect/

@@ -1,0 +1,189 @@
+{
+  "__meta__": {
+    "language": "en",
+    "source": "Rules inspired by Wikipedia: Signs of AI writing (blader/humanizer) and common LLM tells",
+    "version": "1.0"
+  },
+  "patterns": [
+    {
+      "pattern": "\\bIn conclusion,\\s*",
+      "replacements": ["To wrap up, ", "In short, ", "Overall, ", "Taken together, "],
+      "zero_expansion": ["In short, ", "Taken together, "],
+      "category": "mechanical_closing"
+    },
+    {
+      "pattern": "\\bIn summary,\\s*",
+      "replacements": ["Briefly, ", "To sum up, ", "Overall, "],
+      "zero_expansion": ["In brief, ", "All told, "],
+      "category": "mechanical_closing"
+    },
+    {
+      "pattern": "\\bUltimately,\\s*",
+      "replacements": ["In the end, ", "At bottom, ", "Finally, "],
+      "zero_expansion": ["Finally, ", "Mostly, "],
+      "category": "mechanical_closing"
+    },
+    {
+      "pattern": "\\bit is important to note that\\b",
+      "replacements": ["notably,", "keep in mind that", "worth noting is that", "we should note that"],
+      "zero_expansion": ["one should keep in mind that", "it is worth keeping clear that"],
+      "category": "ai_filler"
+    },
+    {
+      "pattern": "\\bit is important to delve into\\b",
+      "replacements": ["we need to examine", "it helps to inspect", "we should look closely at"],
+      "zero_expansion": ["we should take a look at", "we need to look closely at"],
+      "category": "ai_filler"
+    },
+    {
+      "pattern": "\\bdelve deep into\\b",
+      "replacements": ["examine closely", "dig into", "look closely at"],
+      "zero_expansion": ["look closely at", "dig right into"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bdelve into\\b",
+      "replacements": ["explore", "examine", "look at", "inspect"],
+      "zero_expansion": ["look into", "dig into"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bdelving into\\b",
+      "replacements": ["exploring", "examining", "looking at"],
+      "zero_expansion": ["looking into", "digging into"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bcomprehensive tapestry\\b",
+      "replacements": ["broad mix", "wide spectrum", "varied range"],
+      "zero_expansion": ["broad mix", "wide range"],
+      "category": "ai_metaphor"
+    },
+    {
+      "pattern": "\\brich tapestry\\b",
+      "replacements": ["varied mix", "diverse blend", "wide array"],
+      "zero_expansion": ["varied mix", "wide array"],
+      "category": "ai_metaphor"
+    },
+    {
+      "pattern": "\\bplays a pivotal role in\\b",
+      "replacements": ["is central to", "heavily shapes", "matters greatly for"],
+      "zero_expansion": ["has a central part in", "holds a key part in"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bplays a pivotal role\\b",
+      "replacements": ["is central", "matters deeply", "carries real weight"],
+      "zero_expansion": ["holds a key role", "fills a core role"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bstands as a testament to\\b",
+      "replacements": ["reflects", "clearly shows", "points to", "illustrates"],
+      "zero_expansion": ["serves as clear proof of", "acts as clear proof of"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bserves as a testament to\\b",
+      "replacements": ["demonstrates", "reflects", "shows"],
+      "zero_expansion": ["acts as clear proof of", "stands as solid proof of"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bserves as a critical milestone\\b",
+      "replacements": ["marks a major turning point", "represents a key step"],
+      "zero_expansion": ["marks a major turning point", "marks a clear turning point"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bIn today's fast-paced digital era,\\s*",
+      "replacements": ["Today, ", "Right now, ", "In current practice, "],
+      "zero_expansion": ["In our current online world, ", "In modern daily work today, "],
+      "category": "cliche_opener"
+    },
+    {
+      "pattern": "\\bIn today's fast-paced world,\\s*",
+      "replacements": ["Today, ", "Nowadays, ", "In daily life, "],
+      "zero_expansion": ["In modern daily life, ", "In our current times, "],
+      "category": "cliche_opener"
+    },
+    {
+      "pattern": "\\bcannot be overlooked\\b",
+      "replacements": ["deserves attention", "matters here", "must be addressed"],
+      "zero_expansion": ["must be addressed", "needs real attention"],
+      "category": "ai_filler"
+    },
+    {
+      "pattern": "\\bprovides a robust framework for\\b",
+      "replacements": ["gives a solid basis for", "offers a clear structure for", "lays the groundwork for"],
+      "zero_expansion": ["gives a solid basis for", "offers a clear structure for"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bparadigm shift\\b",
+      "replacements": ["major shift", "fundamental change", "turning point"],
+      "zero_expansion": ["major shift", "broad change"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bever-evolving landscape\\b",
+      "replacements": ["shifting field", "changing environment", "moving terrain"],
+      "zero_expansion": ["shifting field", "changing terrain"],
+      "category": "ai_metaphor"
+    },
+    {
+      "pattern": "\\bnavigate the complexities of\\b",
+      "replacements": ["handle the details of", "work through", "deal with"],
+      "zero_expansion": ["handle the challenges of", "work through aspects of"],
+      "category": "ai_metaphor"
+    },
+    {
+      "pattern": "\\bmultifaceted\\b",
+      "replacements": ["layered", "varied", "complex", "multi-part"],
+      "zero_expansion": ["layered", "varied", "complex"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bholistic\\b",
+      "replacements": ["complete", "broad", "integrated", "full"],
+      "zero_expansion": ["complete", "integrated", "broad"],
+      "category": "ai_vocab"
+    },
+    {
+      "pattern": "\\bgame-changer\\b",
+      "replacements": ["breakthrough", "turning point", "major advance"],
+      "zero_expansion": ["breakthrough", "milestone"],
+      "category": "puffery"
+    },
+    {
+      "pattern": "\\bpave the way for\\b",
+      "replacements": ["open the door to", "prepare the ground for", "make room for"],
+      "zero_expansion": ["open the door to", "clear the path for"],
+      "category": "ai_metaphor"
+    },
+    {
+      "pattern": "\\bFurthermore,\\s*",
+      "replacements": ["Also, ", "Beyond that, ", "On top of that, ", "Next, "],
+      "zero_expansion": ["Also, ", "Besides, ", "Additionally, "],
+      "category": "repetitive_connector"
+    },
+    {
+      "pattern": "\\bMoreover,\\s*",
+      "replacements": ["In addition, ", "Also, ", "What is more, ", "Besides, "],
+      "zero_expansion": ["Besides, ", "Also, ", "Plus, "],
+      "category": "repetitive_connector"
+    },
+    {
+      "pattern": "\\bAdditionally,\\s*",
+      "replacements": ["Also, ", "Beyond this, ", "Along with that, "],
+      "zero_expansion": ["Also, ", "Besides, "],
+      "category": "repetitive_connector"
+    },
+    {
+      "pattern": "\\bConsequently,\\s*",
+      "replacements": ["As a result, ", "So, ", "Because of this, "],
+      "zero_expansion": ["Accordingly, ", "Hence, ", "Therefore, "],
+      "category": "repetitive_connector"
+    }
+  ]
+}

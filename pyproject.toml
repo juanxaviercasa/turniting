@@ -1,0 +1,44 @@
+[project]
+name = "humanizer-local"
+version = "1.0.0"
+description = "Motor 100% local de limpieza forense Unicode/C2PA/metadatos, reestructuracion deterministica bilingue (ES/EN) y auditoria estilometrica offline."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "python-docx>=1.1.2",
+    "lxml>=5.3.0",
+    "pypdf>=5.1.0",
+    "Pillow>=11.0.0",
+    "httpx>=0.27.2",
+    "python-dotenv>=1.0.1",
+    "typer>=0.12.5",
+    "rich>=13.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[project.scripts]
+purgalocal = "humanizer_local.cli:app"
+
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/humanizer_local"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

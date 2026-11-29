@@ -1,0 +1,12 @@
+{
+  "__meta__": {
+    "language": "es",
+    "description": "Rotacion de conectores discursivos por categoria semantica"
+  },
+  "groups": {
+    "adicion": ["Además,", "También,", "Igualmente,", "De igual modo,", "A su vez,", "Junto con ello,"],
+    "contraste": ["Sin embargo,", "No obstante,", "Con todo,", "Aun así,", "En cambio,", "Pese a ello,"],
+    "consecuencia": ["Por lo tanto,", "En consecuencia,", "Por ello,", "Así,", "De este modo,"],
+    "cierre": ["En conclusión,", "En síntesis,", "Para cerrar,", "En suma,", "Al final,"]
+  }
+}

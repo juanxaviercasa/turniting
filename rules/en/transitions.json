@@ -1,0 +1,12 @@
+{
+  "__meta__": {
+    "language": "en",
+    "description": "Discourse connective rotation pools by semantic role"
+  },
+  "groups": {
+    "addition": ["Furthermore,", "Moreover,", "Also,", "Besides,", "In addition,", "Beyond that,"],
+    "contrast": ["However,", "Still,", "Yet,", "Even so,", "On the other hand,", "In contrast,"],
+    "consequence": ["Therefore,", "Thus,", "Hence,", "As a result,", "Accordingly,"],
+    "closing": ["In conclusion,", "Overall,", "In short,", "Taken together,", "Finally,"]
+  }
+}

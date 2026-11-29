@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PurgaLocal Studio — Motor 100% Local</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">PL</div>
+      <div>
+        <h1 data-i18n="app_title">PurgaLocal Studio</h1>
+        <p data-i18n="app_subtitle">Limpieza forense Unicode, C2PA/metadatos y reestructuración 100% local</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill pill-green"><span class="dot"></span><span data-i18n="badge_offline">100% Local · 0 Servidores Externos</span></span>
+      <span id="neuralPill" class="pill pill-amber"><span class="dot"></span>Detector Neuronal: comprobando...</span>
+      <span id="ollamaPill" class="pill pill-amber"><span class="dot"></span>Ollama local: comprobando...</span>
+      <button id="themeBtn" class="btn" type="button" data-i18n="btn_theme_light">Modo Claro</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="panel-text" data-i18n="tab_text">Editor de Texto y Auditoría</button>
+      <button class="tab-btn" data-tab="panel-files" data-i18n="tab_files">Archivos, C2PA y Lotes ZIP</button>
+      <button class="tab-btn" data-tab="panel-system" data-i18n="tab_system">Inspector del Sistema y CLI</button>
+    </nav>
+
+    <!-- PESTANA 1: EDITOR DE TEXTO Y AUDITORIA -->
+    <section id="panel-text" class="tab-panel active">
+      <div class="grid-main">
+        <!-- Panel de configuracion -->
+        <aside class="card">
+          <div class="card-title">Configuración del motor</div>
+
+          <div class="control-group">
+            <label for="langSelect" data-i18n="opt_language">Idioma del motor</label>
+            <select id="langSelect">
+              <option value="auto" selected>Detección automática (ES / EN)</option>
+              <option value="es">Español</option>
+              <option value="en">Inglés</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="intensityRange">
+              <span data-i18n="opt_intensity">Intensidad de reestructuración</span>:
+              <strong id="intensityVal">65%</strong>
+            </label>
+            <input id="intensityRange" type="range" min="0" max="100" value="65" />
+          </div>
+
+          <label class="check-row"><input id="chkUnicode" type="checkbox" checked /> <span data-i18n="opt_unicode">Purgar Unicode invisible, Tags y homóglifos</span></label>
+          <label class="check-row"><input id="chkEmDash" type="checkbox" checked /> <span data-i18n="opt_emdash">Suavizar guiones largos (—) y comillas IA</span></label>
+          <label class="check-row"><input id="chkSlop" type="checkbox" checked /> <span data-i18n="opt_slop">Eliminar clichés de IA (Wikipedia Signs)</span></label>
+          <label class="check-row"><input id="chkBurst" type="checkbox" checked /> <span data-i18n="opt_burstiness">Variar ritmo de oraciones (Burstiness)</span></label>
+          <label class="check-row"><input id="chkZeroExp" type="checkbox" /> <span data-i18n="opt_zero_expansion">Modo Cero Expansión (1:1 en palabras)</span></label>
+          <label class="check-row"><input id="chkLatex" type="checkbox" /> <span data-i18n="opt_latex">Modo protección LaTeX (\cite, ecuaciones)</span></label>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
+
+          <label class="check-row"><input id="chkNeural" type="checkbox" checked /> <span data-i18n="opt_neural">Detector Neuronal Local (ai-detect RAID)</span></label>
+          <div id="neuralModelWrap" class="control-group" style="margin-top:6px;">
+            <label for="neuralModelSelect">Modelo neuronal local <small style="color:var(--text-muted); font-weight:400;">(calibrado para inglés)</small></label>
+            <select id="neuralModelSelect">
+              <option value="gpttrace-150m">gpttrace-150m (ONNX · 151 MB)</option>
+            </select>
+          </div>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
+
+          <label class="check-row"><input id="chkOllama" type="checkbox" /> <span data-i18n="opt_ollama">Pasada opcional con Ollama local (127.0.0.1)</span></label>
+          <div id="ollamaModelWrap" class="control-group" style="display:none; margin-top:6px;">
+            <label for="ollamaModelSelect">Modelo local Ollama</label>
+            <select id="ollamaModelSelect">
+              <option value="llama3.2">llama3.2</option>
+            </select>
+          </div>
+
+          <div class="control-group" style="margin-top:12px;">
+            <label for="protectedTerms" data-i18n="opt_protected">Términos protegidos (separados por coma)</label>
+            <input id="protectedTerms" type="text" placeholder="Ej: PyTorch, CRISPR-Cas9, ResNet-50" />
+          </div>
+        </aside>
+
+        <!-- Area principal -->
+        <div>
+          <div class="editor-split">
+            <div class="card">
+              <div class="card-title">
+                <span data-i18n="input_heading">Texto de entrada</span>
+                <span id="inputWordBadge" style="font-size:12px; color:var(--text-muted);">0 palabras</span>
+              </div>
+              <textarea id="inputText" placeholder="Pega aquí tu texto en español o inglés (puedes incluir caracteres ocultos, LaTeX $E=mc^2$, citas o código)..."></textarea>
+              <div class="btn-row">
+                <button id="btnProcess" class="btn btn-primary" type="button" data-i18n="btn_process">Limpiar y reestructurar</button>
+                <button id="btnAudit" class="btn" type="button" data-i18n="btn_audit">Solo auditar</button>
+                <button id="btnSampleEs" class="btn" type="button" data-i18n="btn_sample_es">Cargar ejemplo ES (con trampas Unicode)</button>
+                <button id="btnSampleEn" class="btn" type="button" data-i18n="btn_sample_en">Cargar ejemplo EN (con trampas Unicode)</button>
+                <button id="btnClear" class="btn" type="button" data-i18n="btn_clear">Limpiar</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span data-i18n="output_heading">Resultado limpio</span>
+                <div class="subtabs">
+                  <button class="subtab active" data-outview="clean" data-i18n="view_clean">Texto limpio</button>
+                  <button class="subtab" data-outview="diff" data-i18n="view_diff">Comparador Diff</button>
+                  <button class="subtab" data-outview="unicode" data-i18n="view_unicode">Mapa Forense Unicode</button>
+                  <button class="subtab" data-outview="neural" data-i18n="view_neural">Diagnóstico Neuronal</button>
+                </div>
+              </div>
+              <div id="outputClean" class="output-box">Ejecuta el motor para ver el texto limpio aquí...</div>
+              <div id="outputDiff" class="output-box" style="display:none;"></div>
+              <div id="outputUnicode" class="output-box" style="display:none;"></div>
+              <div id="outputNeural" class="output-box" style="display:none;">Activa el Detector Neuronal Local y ejecuta un análisis para ver los puntajes por oración.</div>
+              <div class="btn-row">
+                <button id="btnCopy" class="btn btn-success" type="button" data-i18n="btn_copy">Copiar resultado limpio</button>
+                <button id="btnDownloadTxt" class="btn" type="button" data-i18n="btn_download_txt">Descargar .txt limpio</button>
+                <span id="elapsedBadge" style="font-size:12px; color:var(--text-muted); align-self:center; margin-left:auto;"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px;">
+            <div class="card-title">
+              <span data-i18n="metrics_heading">Auditoría Estilométrica Real (Antes → Después)</span>
+              <span id="detectedLangBadge" style="font-size:12px;">—</span>
+            </div>
+            <div id="metricsGrid" class="metrics-grid">
+              <div class="metric-box"><div class="metric-label">Índice Uniformidad</div><div class="metric-val">—</div><div class="metric-delta">0 = más natural</div></div>
+              <div class="metric-box"><div class="metric-label">Huellas Unicode</div><div class="metric-val">—</div><div class="metric-delta">Ancho cero / Tags / Homóglifos</div></div>
+              <div class="metric-box"><div class="metric-label">Clichés IA</div><div class="metric-val">—</div><div class="metric-delta">Patrones Wikipedia Signs</div></div>
+              <div class="metric-box"><div class="metric-label">Burstiness (CV)</div><div class="metric-val">—</div><div class="metric-delta">Variación longitud oraciones</div></div>
+              <div class="metric-box"><div class="metric-label">Diversidad (MATTR)</div><div class="metric-val">—</div><div class="metric-delta">Riqueza léxica móvil</div></div>
+              <div class="metric-box"><div class="metric-label">ZipPy LZMA</div><div class="metric-val">—</div><div class="metric-delta">Entropía incremental local</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTANA 2: ARCHIVOS, C2PA Y LOTES ZIP -->
+    <section id="panel-files" class="tab-panel">
+      <div class="grid-main">
+        <aside class="card">
+          <div class="card-title">Opciones de archivo</div>
+          <div class="control-group">
+            <label for="fileLang">Idioma</label>
+            <select id="fileLang">
+              <option value="auto">Automático (ES / EN)</option>
+              <option value="es">Español</option>
+              <option value="en">Inglés</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="fileIntensity">Intensidad: <strong id="fileIntensityVal">65%</strong></label>
+            <input id="fileIntensity" type="range" min="0" max="100" value="65" />
+          </div>
+          <div class="control-group">
+            <label for="fileMetaMode" data-i18n="files_meta_mode">Política de metadatos</label>
+            <select id="fileMetaMode">
+              <option value="strip">Purgar completamente (estilo MAT2)</option>
+              <option value="neutralize">Neutralizar con valores genéricos (estilo DMS)</option>
+            </select>
+          </div>
+          <label class="check-row"><input id="fileZeroExp" type="checkbox" /> <span>Modo Cero Expansión (1:1 en palabras)</span></label>
+          <label class="check-row"><input id="fileUseNeural" type="checkbox" checked /> <span>Evaluar con Detector Neuronal (DOCX / PDF / TXT)</span></label>
+          <div class="control-group" style="margin-top:6px;">
+            <label for="fileNeuralModel">Modelo neuronal para archivos</label>
+            <select id="fileNeuralModel">
+              <option value="gpttrace-150m">gpttrace-150m (ONNX · 151 MB)</option>
+            </select>
+          </div>
+          <div class="control-group" style="margin-top:10px;">
+            <label for="fileProtected">Términos protegidos</label>
+            <input id="fileProtected" type="text" placeholder="Ej: TensorFlow, IEEE, ISO-27001" />
+          </div>
+        </aside>
+
+        <div>
+          <div class="card">
+            <div class="card-title" data-i18n="files_heading">Procesamiento de documentos, imágenes y lotes ZIP</div>
+            <div id="dropzone" class="dropzone">
+              <strong id="selectedFileName">Ningún archivo seleccionado</strong>
+              <p data-i18n="files_drop_hint">Arrastra aquí un archivo (.docx, .pdf, .tex, .md, .txt, código fuente, .png/.jpg/.webp o .zip) o haz clic para seleccionarlo</p>
+              <input id="fileInput" type="file" style="display:none;" />
+            </div>
+            <div class="btn-row">
+              <button id="btnProcessFile" class="btn btn-primary" type="button" disabled data-i18n="files_btn_process">Procesar archivo en memoria</button>
+              <button id="btnDownloadFile" class="btn btn-success" type="button" style="display:none;" data-i18n="files_btn_download">Descargar archivo limpio</button>
+            </div>
+          </div>
+
+          <div id="fileReportCard" class="card" style="display:none;">
+            <div class="card-title">
+              <span>Reporte forense del archivo</span>
+              <span id="fileMetaSummary" style="font-size:12px;"></span>
+            </div>
+            <div id="fileNeuralBox" style="display:none; margin-bottom:12px;"></div>
+            <ul id="fileForensicList" class="forensic-list"></ul>
+            <div id="filePreviewWrap" style="margin-top:12px; display:none;">
+              <div class="card-title" style="margin-bottom:6px;">Vista previa de texto limpio</div>
+              <div id="fileTextPreview" class="output-box" style="max-height:240px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTANA 3: INSPECTOR DEL SISTEMA Y CLI -->
+    <section id="panel-system" class="tab-panel">
+      <div class="card">
+        <div class="card-title" data-i18n="system_heading">Verificación de privacidad local, reglas cargadas y CLI</div>
+        <div id="systemStatusGrid" class="metrics-grid" style="margin-bottom:16px;"></div>
+
+        <div class="card-title" style="margin-top:12px;">Comandos rápidos de consola (CLI)</div>
+        <div class="code-block"># Auditar un archivo sin modificarlo (Unicode, C2PA, ZipPy, Burstiness)
+uv run purgalocal audit documento.docx
+
+# Limpiar un documento Word/PDF/LaTeX/imagen/ZIP y guardar reporte JSON
+uv run purgalocal clean documento.docx --output documento_limpio.docx --intensity 65 --report reporte.json
+
+# Limpiar respetando límite exacto de palabras (Cero Expansión 1:1)
+uv run purgalocal clean ensayo.tex --zero-expansion
+
+# Activar pasada híbrida con Ollama local (si tienes Ollama en 127.0.0.1:11434)
+uv run purgalocal clean borrador.md --ollama --ollama-model llama3.2
+
+# Levantar el servidor web local
+uv run purgalocal serve --host 127.0.0.1 --port 8000</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+{
+  "__meta__": {
+    "language": "es",
+    "source": "Reglas inspiradas en Wikipedia: Signs of AI writing y patrones frecuentes de LLMs en espanol",
+    "version": "1.0"
+  },
+  "patterns": [
+    {
+      "pattern": "\\bEn conclusi[oó]n,\\s*",
+      "replacements": ["En suma, ", "Para cerrar, ", "Al final, ", "En definitiva, "],
+      "zero_expansion": ["Para cerrar, ", "Al final, ", "En suma, "],
+      "category": "cierre_mecanico"
+    },
+    {
+      "pattern": "\\bEn resumen,\\s*",
+      "replacements": ["En pocas palabras, ", "En síntesis, ", "En concreto, "],
+      "zero_expansion": ["En síntesis, ", "En concreto, "],
+      "category": "cierre_mecanico"
+    },
+    {
+      "pattern": "\\bEn [uú]ltima instancia,\\s*",
+      "replacements": ["Al final, ", "A fin de cuentas, ", "En el fondo, "],
+      "zero_expansion": ["En el fondo, ", "A decir verdad, "],
+      "category": "cierre_mecanico"
+    },
+    {
+      "pattern": "\\bCabe destacar que\\b",
+      "replacements": ["Conviene notar que", "Resulta llamativo que", "Merece mención que", "Se observa que"],
+      "zero_expansion": ["Se observa que", "Conviene ver que"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bEs importante se[nñ]alar que\\b",
+      "replacements": ["Conviene precisar que", "Hay que indicar que", "Se debe tener presente que", "Conviene aclarar que"],
+      "zero_expansion": ["Hay que aclarar que", "Se debe notar que"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bEs fundamental destacar que\\b",
+      "replacements": ["Conviene subrayar que", "Resulta clave que", "Importa señalar que"],
+      "zero_expansion": ["Conviene notar que", "Importa señalar que"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bEs crucial entender que\\b",
+      "replacements": ["Conviene comprender que", "Importa tener claro que", "Hace falta notar que"],
+      "zero_expansion": ["Conviene notar bien que", "Importa tener claro que"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bdesempe[nñ]a un papel fundamental\\b",
+      "replacements": ["cumple una función clave", "resulta central", "ocupa un lugar decisivo", "tiene un peso decisivo"],
+      "zero_expansion": ["cumple una función clave", "ocupa un lugar decisivo"],
+      "category": "grandilocuencia"
+    },
+    {
+      "pattern": "\\bdesempe[nñ]an un papel fundamental\\b",
+      "replacements": ["cumplen una función clave", "resultan centrales", "tienen un peso decisivo"],
+      "zero_expansion": ["cumplen una función clave", "tienen un peso decisivo"],
+      "category": "grandilocuencia"
+    },
+    {
+      "pattern": "\\bdesempe[nñ]a un papel crucial\\b",
+      "replacements": ["cumple una función decisiva", "resulta determinante", "resulta esencial"],
+      "zero_expansion": ["cumple una función central", "ocupa un rol decisivo"],
+      "category": "grandilocuencia"
+    },
+    {
+      "pattern": "\\bEn el acelerado mundo actual,\\s*",
+      "replacements": ["Hoy en día, ", "En el entorno actual, ", "Actualmente, "],
+      "zero_expansion": ["En este entorno moderno actual, ", "En nuestro ritmo diario actual, "],
+      "category": "apertura_cliche"
+    },
+    {
+      "pattern": "\\bEn la era digital actual,\\s*",
+      "replacements": ["Hoy, ", "En el contexto actual, ", "En estos años, "],
+      "zero_expansion": ["En este entorno conectado actual, ", "En el contexto técnico actual, "],
+      "category": "apertura_cliche"
+    },
+    {
+      "pattern": "\\bSin lugar a dudas,\\s*",
+      "replacements": ["Claramente, ", "Con certeza, ", "Sin duda, "],
+      "zero_expansion": ["Con toda claridad real, ", "De modo muy claro, "],
+      "category": "enfasis_excesivo"
+    },
+    {
+      "pattern": "\\bprofundizar en\\b",
+      "replacements": ["examinar a fondo", "analizar con detalle", "explorar", "revisar"],
+      "zero_expansion": ["revisar bien", "examinar bien"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\bun tapiz complejo\\b",
+      "replacements": ["un entramado variado", "una mezcla diversa", "un conjunto complejo"],
+      "zero_expansion": ["un conjunto diverso", "un entramado variado"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\brico tapiz\\b",
+      "replacements": ["amplio abanico", "entramado diverso", "conjunto variado"],
+      "zero_expansion": ["amplio abanico", "conjunto variado"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\bse erige como un testimonio de\\b",
+      "replacements": ["refleja con claridad", "muestra claramente", "da cuenta de", "evidencia"],
+      "zero_expansion": ["actúa hoy como clara prueba de", "funciona hoy como muestra real de"],
+      "category": "grandilocuencia"
+    },
+    {
+      "pattern": "\\bsirve como testimonio de\\b",
+      "replacements": ["demuestra", "refleja", "pone de manifiesto"],
+      "zero_expansion": ["actúa como prueba de", "funciona como muestra de"],
+      "category": "grandilocuencia"
+    },
+    {
+      "pattern": "\\bno puede ser subestimad[oa]\\b",
+      "replacements": ["merece atención seria", "tiene gran peso", "resulta muy relevante"],
+      "zero_expansion": ["merece una atención seria", "tiene un gran peso"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bno debe pasarse por alto\\b",
+      "replacements": ["conviene tener en cuenta", "merece atención", "importa considerar"],
+      "zero_expansion": ["conviene tener muy en cuenta", "se debe tener en cuenta"],
+      "category": "muletilla_ia"
+    },
+    {
+      "pattern": "\\bun marco s[oó]lido para\\b",
+      "replacements": ["una base firme para", "un sustento claro para", "una guía práctica para"],
+      "zero_expansion": ["una base firme para", "un sustento claro para"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\bun marco robusto para\\b",
+      "replacements": ["una base sólida para", "una estructura firme para", "un apoyo claro para"],
+      "zero_expansion": ["una base sólida para", "un apoyo claro para"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\bcambio de paradigma\\b",
+      "replacements": ["giro profundo", "transformación de fondo", "viraje decisivo"],
+      "zero_expansion": ["giro de fondo", "viraje de fondo"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\bpanorama en constante evoluci[oó]n\\b",
+      "replacements": ["escenario cambiante", "entorno dinámico", "campo que cambia rápido"],
+      "zero_expansion": ["escenario en cambio continuo", "entorno en cambio constante"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\bnavegar por las complejidades de\\b",
+      "replacements": ["lidiar con los retos de", "abordar los detalles de", "manejar las exigencias de"],
+      "zero_expansion": ["lidiar con los retos de", "abordar los matices de"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\bmultifac[eé]tic[oa]s?\\b",
+      "replacements": ["complejos", "variados", "diversos", "de múltiples aristas"],
+      "zero_expansion": ["variados", "diversos", "complejos"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\bhol[ií]stic[oa]\\b",
+      "replacements": ["integral", "global", "de conjunto"],
+      "zero_expansion": ["integral", "global"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\baprovechar el potencial de\\b",
+      "replacements": ["sacar partido a", "emplear mejor", "utilizar a fondo"],
+      "zero_expansion": ["sacar partido real a", "emplear a fondo el"],
+      "category": "vocabulario_ia"
+    },
+    {
+      "pattern": "\\ballanar el camino para\\b",
+      "replacements": ["abrir paso a", "facilitar", "preparar el terreno para"],
+      "zero_expansion": ["abrir el camino para", "preparar el terreno para"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\ben el coraz[oó]n de\\b",
+      "replacements": ["en el núcleo de", "en la base de", "en el centro de"],
+      "zero_expansion": ["en el centro de", "en la base de"],
+      "category": "metafora_cliche"
+    },
+    {
+      "pattern": "\\bsin precedentes\\b",
+      "replacements": ["pocas veces visto", "extraordinario", "fuera de lo común", "inédito"],
+      "zero_expansion": ["muy inusual", "poco común"],
+      "category": "enfasis_excesivo"
+    },
+    {
+      "pattern": "\\btransformador(?:a|es|as)?\\b",
+      "replacements": ["decisivo", "profundo", "de gran alcance"],
+      "zero_expansion": ["decisivo", "profundo"],
+      "category": "enfasis_excesivo"
+    },
+    {
+      "pattern": "\\bPor otro lado,\\s*",
+      "replacements": ["A su vez, ", "En paralelo, ", "Desde otra óptica, ", "En cambio, "],
+      "zero_expansion": ["A su vez, ", "Por otra parte, "],
+      "category": "conector_repetitivo"
+    },
+    {
+      "pattern": "\\bAdem[aá]s,\\s*",
+      "replacements": ["También, ", "A esto se suma que ", "Junto con ello, ", "Sumado a esto, "],
+      "zero_expansion": ["También, ", "Igualmente, "],
+      "category": "conector_repetitivo"
+    },
+    {
+      "pattern": "\\bAsimismo,\\s*",
+      "replacements": ["De igual modo, ", "También, ", "Del mismo modo, "],
+      "zero_expansion": ["También, ", "Igualmente, "],
+      "category": "conector_repetitivo"
+    },
+    {
+      "pattern": "\\bSin embargo,\\s*",
+      "replacements": ["No obstante, ", "Con todo, ", "Aun así, ", "Pese a ello, "],
+      "zero_expansion": ["No obstante, ", "Con todo, ", "Aun así, "],
+      "category": "conector_repetitivo"
+    },
+    {
+      "pattern": "\\bPor lo tanto,\\s*",
+      "replacements": ["En consecuencia, ", "De ahí que ", "Así, ", "Por ello, "],
+      "zero_expansion": ["Por tal motivo, ", "De este modo, "],
+      "category": "conector_repetitivo"
+    },
+    {
+      "pattern": "\\bEn este sentido,\\s*",
+      "replacements": ["Bajo esta mirada, ", "En esta línea, ", "Así, "],
+      "zero_expansion": ["En esta línea, ", "Bajo este enfoque, "],
+      "category": "conector_repetitivo"
+    }
+  ]
+}
