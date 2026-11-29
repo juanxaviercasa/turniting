@@ -7,14 +7,42 @@ import html
 import json
 from typing import Any
 
+from humanizer_local.core.readiness import evaluate_academic_readiness
+
 
 def _esc(val: Any) -> str:
     return html.escape("" if val is None else str(val), quote=True)
 
 
+def _scan_ai_pct(scan: dict[str, Any] | None) -> float | None:
+    if not scan or not isinstance(scan, dict):
+        return None
+    for key in ("calibrated_ai_pct", "document_raw_ai_pct", "ai_prob_pct"):
+        val = scan.get(key)
+        if val is not None:
+            try:
+                return round(float(val), 1)
+            except (TypeError, ValueError):
+                pass
+    return None
+
+
+def _scan_verdict(scan: dict[str, Any] | None) -> str:
+    if not scan or not isinstance(scan, dict):
+        return ""
+    return str(scan.get("verdict") or scan.get("verdict_es") or "")
+
+
 def build_report_json_bytes(report: dict[str, Any]) -> bytes:
     """Serializa el reporte completo (sin buffers binarios) en JSON legible UTF-8."""
     sanitized = {k: v for k, v in report.items() if k != "download"}
+    if not sanitized.get("readiness"):
+        sanitized["readiness"] = evaluate_academic_readiness(
+            before_metrics=sanitized.get("before_metrics"),
+            after_metrics=sanitized.get("after_metrics"),
+            neural=sanitized.get("neural"),
+            file_info=sanitized.get("file"),
+        )
     sanitized["generated_at"] = datetime.now().isoformat(timespec="seconds")
     return json.dumps(sanitized, ensure_ascii=False, indent=2).encode("utf-8")
 
@@ -30,6 +58,12 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     before_m = report.get("before_metrics") or {}
     after_m = report.get("after_metrics") or {}
     neural = report.get("neural") or {}
+    readiness = report.get("readiness") or evaluate_academic_readiness(
+        before_metrics=before_m or None,
+        after_metrics=after_m or None,
+        neural=neural or None,
+        file_info=file_info or None,
+    )
 
     meta_removed = list(file_info.get("metadata_removed") or [])
     meta_count = int(file_info.get("metadata_removed_count") or len(meta_removed))
@@ -40,7 +74,7 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     )
     c2pa_txt = "DETECTADO Y PURGADO" if file_info.get("c2pa_detected") else "No detectado"
 
-    # Resumen neuronal (si estuvo activo)
+    # Resumen neuronal real (lee calibrated_ai_pct / document_raw_ai_pct / verdict)
     neural_kpi_val = "No ejecutado"
     neural_kpi_sub = "Solo auditoría forense y estilométrica"
     neural_section_html = ""
@@ -50,20 +84,30 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
         na = neural.get("after") or {}
         target = na or nb
         model_name = neural.get("model") or target.get("model") or "local"
-        if nb and na:
-            b_pct = nb.get("ai_prob_pct", 0)
-            a_pct = na.get("ai_prob_pct", 0)
-            delta = round(float(a_pct) - float(b_pct), 1)
-            sign = "+" if delta > 0 else ""
-            neural_kpi_val = f"{b_pct}% → {a_pct}%"
-            neural_kpi_sub = f"{model_name} ({sign}{delta} pts · {na.get('verdict_es', '')})"
-        else:
-            neural_kpi_val = f"{target.get('ai_prob_pct', 0)}%"
-            neural_kpi_sub = f"{model_name} ({target.get('verdict_es', '')})"
+        b_pct = _scan_ai_pct(nb)
+        a_pct = _scan_ai_pct(na)
+        t_pct = _scan_ai_pct(target)
+        verdict_txt = _scan_verdict(na) or _scan_verdict(target)
 
-        sample_note = ""
-        if target.get("sampling_note"):
-            sample_note = f"<p class='note'>{_esc(target['sampling_note'])}</p>"
+        if b_pct is not None and a_pct is not None:
+            delta = round(a_pct - b_pct, 1)
+            sign = "+" if delta > 0 else ""
+            neural_kpi_val = f"{b_pct:.1f}% → {a_pct:.1f}%"
+            neural_kpi_sub = f"{model_name} ({sign}{delta} pts · {verdict_txt})"
+        elif t_pct is not None:
+            neural_kpi_val = f"{t_pct:.1f}%"
+            neural_kpi_sub = f"{model_name} ({verdict_txt})"
+
+        sample_note_raw = neural.get("sampling_note") or target.get("sampling_note") or ""
+        sample_note = f"<p class='note'>{_esc(sample_note_raw)}</p>" if sample_note_raw else ""
+
+        mean_line = ""
+        if nb.get("sentence_mean_ai_pct") is not None and na.get("sentence_mean_ai_pct") is not None:
+            mean_line = (
+                f"<p class='note'><strong>Puntaje calibrado global:</strong> {_esc(neural_kpi_val)} · "
+                f"<strong>Media por oración:</strong> {_esc(nb.get('sentence_mean_ai_pct'))}% → {_esc(na.get('sentence_mean_ai_pct'))}% · "
+                f"<strong>Oraciones marcadas:</strong> {_esc(na.get('flagged_sentences', 0))}/{_esc(na.get('total_sentences', 0))}</p>"
+            )
 
         sent_rows = []
         for idx, s in enumerate(target.get("sentences") or [], start=1):
@@ -82,6 +126,7 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
         neural_section_html = f"""
         <section class="card">
           <h2>Diagnóstico Neuronal por Oración ({_esc(model_name)})</h2>
+          {mean_line}
           {sample_note}
           <table>
             <thead>
@@ -95,14 +140,55 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
         neural_kpi_val = "No disponible"
         neural_kpi_sub = str(neural.get("error"))
 
-    # Tabla estilométrica Antes -> Después
+    # Tarjeta de Preparacion Academica (Referencia Turnitin)
+    lvl = readiness.get("level", "review")
+    lvl_cls = "good" if lvl == "ready" else ("warn" if lvl == "review" else "bad")
+    marker_pct = readiness.get("primary_ai_pct")
+    if marker_pct is None:
+        marker_pct = readiness.get("stylometry_risk_after", 0.0)
+    marker_clamped = max(0.0, min(100.0, float(marker_pct or 0.0)))
+    steps_li = "".join(f"<li>{_esc(step)}</li>" for step in (readiness.get("next_steps") or []))
+
+    readiness_html = f"""
+    <section class="card readiness-card readiness-{lvl_cls}">
+      <div class="readiness-head">
+        <div>
+          <h2 style="margin:0;">Diagnóstico de Preparación Académica (Referencia Turnitin)</h2>
+          <div class="meta" style="margin-top:4px;">{_esc(readiness.get('turnitin_band', ''))}</div>
+        </div>
+        <span class="badge {lvl_cls}" style="font-size:13px; padding:5px 12px;">{_esc(readiness.get('status_label', ''))}</span>
+      </div>
+
+      <div class="scale-wrap">
+        <div class="scale-bar">
+          <div class="scale-seg seg-good" style="width:20%;">0–19%<br/><span>Zona segura</span></div>
+          <div class="scale-seg seg-warn" style="width:20%;">20–39%<br/><span>Revisión</span></div>
+          <div class="scale-seg seg-bad" style="width:60%;">40–100%<br/><span>Riesgo alto IA</span></div>
+          <div class="scale-marker" style="left:{marker_clamped:.1f}%;" title="Posición actual: {marker_clamped:.1f}%">
+            <span>Tu trabajo: {marker_clamped:.1f}%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pass-box">
+        <strong>¿Conviene hacer otra pasada de limpieza automática?</strong><br/>
+        {_esc(readiness.get('another_pass_verdict', ''))}
+      </div>
+
+      <h3 style="margin:12px 0 6px 0; font-size:14px;">Próximos pasos recomendados antes de subir a Turnitin</h3>
+      <ol class="steps-list">{steps_li}</ol>
+      <p class="subtext" style="margin-top:10px;"><em>{_esc(readiness.get('disclaimer', ''))}</em></p>
+    </section>
+    """
+
+    # Tabla estilométrica Antes -> Después (usa unicode_artifacts_count real)
     stylo_section_html = ""
     if before_m:
         metrics_def = [
             ("Índice de uniformidad (riesgo 0-100)", "uniformity_risk_score", ""),
             ("Palabras totales", "word_count", ""),
             ("Clichés de IA (Wikipedia Signs)", "ai_slop_hits", ""),
-            ("Huellas Unicode invisibles/anómalas", "unicode_anomalies", ""),
+            ("Huellas Unicode invisibles/anómalas", "unicode_artifacts_count", ""),
             ("Burstiness (CV longitud oraciones)", "burstiness_cv", ""),
             ("Diversidad léxica móvil (MATTR)", "mattr", ""),
             ("Entropía compresión ZipPy (LZMA)", "zippy_lzma_ratio", ""),
@@ -183,6 +269,21 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     .kpi-val {{ font-size: 20px; font-weight: 700; margin-top: 4px; }}
     .kpi-sub {{ font-size: 12px; color: var(--muted); margin-top: 2px; }}
     .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }}
+    .readiness-good {{ border-left: 5px solid var(--good); }}
+    .readiness-warn {{ border-left: 5px solid var(--warn); }}
+    .readiness-bad {{ border-left: 5px solid var(--bad); }}
+    .readiness-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }}
+    .scale-wrap {{ margin: 28px 0 14px 0; }}
+    .scale-bar {{ position: relative; display: flex; border-radius: 8px; overflow: visible; border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; text-align: center; }}
+    .scale-seg {{ padding: 7px 4px; line-height: 1.25; }}
+    .scale-seg span {{ font-weight: 400; font-size: 10.5px; }}
+    .seg-good {{ background: #dcfce7; color: #166534; border-radius: 7px 0 0 7px; }}
+    .seg-warn {{ background: #fef3c7; color: #92400e; }}
+    .seg-bad {{ background: #fee2e2; color: #991b1b; border-radius: 0 7px 7px 0; }}
+    .scale-marker {{ position: absolute; top: -24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }}
+    .scale-marker::after {{ content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border-width: 5px 5px 0 5px; border-style: solid; border-color: #0f172a transparent transparent transparent; }}
+    .pass-box {{ background: #f1f5f9; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 8px; }}
+    .steps-list {{ margin: 0; padding-left: 20px; font-size: 13px; display: grid; gap: 6px; }}
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
     th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }}
     th {{ background: #f1f5f9; font-weight: 600; }}
@@ -212,12 +313,13 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     </header>
 
     <div class="kpis">
-      <div class="kpi"><div class="kpi-label">Riesgo Estilométrico</div><div class="kpi-val">{_esc(risk_kpi)}</div><div class="kpi-sub">Menor = más natural</div></div>
+      <div class="kpi"><div class="kpi-label">Riesgo Estilométrico</div><div class="kpi-val">{_esc(risk_kpi)}</div><div class="kpi-sub">Menor = más natural (ideal &lt; 20)</div></div>
       <div class="kpi"><div class="kpi-label">Detector Neuronal</div><div class="kpi-val">{_esc(neural_kpi_val)}</div><div class="kpi-sub">{_esc(neural_kpi_sub)}</div></div>
       <div class="kpi"><div class="kpi-label">Unicode Purgados</div><div class="kpi-val">{uni_count}</div><div class="kpi-sub">Ancho cero / Tags / Homóglifos</div></div>
       <div class="kpi"><div class="kpi-label">Metadatos / C2PA</div><div class="kpi-val">{meta_count}</div><div class="kpi-sub">C2PA: {_esc(c2pa_txt)}</div></div>
     </div>
 
+    {readiness_html}
     {stylo_section_html}
     {neural_section_html}
     {uni_section_html}

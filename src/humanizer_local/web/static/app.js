@@ -248,6 +248,53 @@
     el.innerHTML = `${headerHtml}<div class="forensic-list">${rows || "<div class='forensic-item'>Sin oraciones evaluables.</div>"}</div>`;
   }
 
+  function renderReadiness(readiness, containerId) {
+    const el = $(containerId);
+    if (!el) return;
+    if (!readiness) {
+      el.style.display = "none";
+      return;
+    }
+    const tone = readiness.level === "ready" ? "good" : readiness.level === "review" ? "warn" : "bad";
+    const pctVal =
+      readiness.primary_ai_pct !== null && readiness.primary_ai_pct !== undefined
+        ? Number(readiness.primary_ai_pct)
+        : Number(readiness.stylometry_risk_after || 0);
+    const clamped = Math.max(0, Math.min(100, pctVal));
+    const stepsHtml = (readiness.next_steps || [])
+      .map((s) => `<li>${escapeHtml(s)}</li>`)
+      .join("");
+
+    el.style.display = "block";
+    el.innerHTML = `
+      <div class="readiness-panel tone-${tone}">
+        <div class="readiness-top">
+          <div>
+            <strong>Diagnóstico de Preparación Académica (Referencia Turnitin)</strong>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${escapeHtml(readiness.turnitin_band || "")}</div>
+          </div>
+          <span class="readiness-badge ${tone}">${escapeHtml(readiness.status_label || "")}</span>
+        </div>
+
+        <div class="turnitin-scale">
+          <div class="turnitin-seg seg-good">0–19%<small>Zona segura</small></div>
+          <div class="turnitin-seg seg-warn">20–39%<small>Revisión</small></div>
+          <div class="turnitin-seg seg-bad">40–100%<small>Riesgo alto IA</small></div>
+          <div class="turnitin-marker" style="left:${clamped.toFixed(1)}%;">Tu trabajo: ${clamped.toFixed(1)}%</div>
+        </div>
+
+        <div class="readiness-pass">
+          <strong>¿Conviene hacer otra pasada automática?</strong><br/>
+          ${escapeHtml(readiness.another_pass_verdict || "")}
+        </div>
+
+        <div style="font-size:12.5px; font-weight:700;">Próximos pasos recomendados antes de subir a Turnitin:</div>
+        <ol class="readiness-steps">${stepsHtml}</ol>
+        <div class="readiness-disclaimer">${escapeHtml(readiness.disclaimer || "")}</div>
+      </div>
+    `;
+  }
+
   function renderUnicodeFindings(uniReport) {
     if (!uniReport || !uniReport.findings || uniReport.findings.length === 0) {
       $("outputUnicode").innerHTML = '<span class="good">No se detectaron caracteres Unicode ocultos ni anomalías tipográficas.</span>';
@@ -323,6 +370,7 @@
       $("outputClean").textContent = data.cleaned_text;
       $("elapsedBadge").textContent = `Procesado en ${data.elapsed_ms} ms (local)`;
       renderMetrics(data.before_metrics, data.after_metrics, data.neural);
+      renderReadiness(data.readiness, "textReadinessBox");
       renderDiff(data.diff);
       renderUnicodeFindings(data.stages.unicode);
       renderNeuralDetails(data.neural);
@@ -364,8 +412,10 @@
         after_metrics: null,
         stages: { unicode: data.unicode },
         neural: data.neural,
+        readiness: data.readiness,
       };
       renderMetrics(data.metrics, null, data.neural);
+      renderReadiness(data.readiness, "textReadinessBox");
       renderUnicodeFindings(data.unicode);
       renderNeuralDetails(data.neural);
       showToast("Auditoría forense completada.");
@@ -529,6 +579,8 @@
       $("fileReportCard").style.display = "block";
       $("fileMetaSummary").textContent =
         `${data.file.file_category.toUpperCase()} · ${(data.elapsed_ms / 1000).toFixed(1)} s · Metadatos eliminados: ${data.file.metadata_removed_count} · C2PA: ${data.file.c2pa_detected ? "DETECTADO Y PURGADO" : "No"} · Unicode purgados: ${data.file.unicode_removed_count}`;
+
+      renderReadiness(data.readiness, "fileReadinessBox");
 
       if (data.neural) {
         $("fileNeuralBox").style.display = "block";

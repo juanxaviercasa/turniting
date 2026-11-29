@@ -331,7 +331,35 @@ def test_async_file_job_progress_white_text_and_streaming_docx_pdf_download() ->
         assert rep_data["file"]["filename"] == "tesis_prueba.docx"
         assert "generated_at" in rep_data
 
-        # Exportacion de informe desde el editor de texto
-        txt_rep = client.post("/api/report/export?format=html", json=rep_data)
+        # Exportacion de informe desde el editor de texto (incluyendo validacion de clave calibrated_ai_pct y semaforo Turnitin)
+        rep_ready = {
+            **rep_data,
+            "after_metrics": {**(rep_data.get("after_metrics") or {}), "uniformity_risk_score": 12.0, "ai_slop_hits": 0, "unicode_artifacts_count": 0},
+            "neural": {
+                "available": True,
+                "model": "gpttrace-150m",
+                "sampling_note": "Muestra estratificada de prueba.",
+                "before": {"calibrated_ai_pct": 39.0, "verdict": "Probable Humano", "sentence_mean_ai_pct": 95.3, "flagged_sentences": 3, "total_sentences": 10},
+                "after": {"calibrated_ai_pct": 18.5, "verdict": "Probable Humano", "sentence_mean_ai_pct": 42.1, "flagged_sentences": 1, "total_sentences": 10, "sentences": []},
+            },
+        }
+        rep_ready.pop("readiness", None)
+        txt_rep = client.post("/api/report/export?format=html", json=rep_ready)
         assert txt_rep.status_code == 200
-        assert "Informe Forense" in txt_rep.text
+        assert "39.0% → 18.5%" in txt_rep.text
+        assert "0% → 0%" not in txt_rep.text
+        assert "Referencia Turnitin" in txt_rep.text
+        assert "LISTO PARA REVISIÓN FINAL" in txt_rep.text
+
+        rep_review = {
+            **rep_ready,
+            "neural": {
+                **rep_ready["neural"],
+                "after": {**rep_ready["neural"]["after"], "calibrated_ai_pct": 36.7},
+            },
+        }
+        txt_rep_review = client.post("/api/report/export?format=html", json=rep_review)
+        assert txt_rep_review.status_code == 200
+        assert "39.0% → 36.7%" in txt_rep_review.text
+        assert "REVISIÓN FOCALIZADA" in txt_rep_review.text
+        assert "NO necesitas repetir la pasada automática" in txt_rep_review.text

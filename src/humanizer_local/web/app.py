@@ -30,6 +30,7 @@ from humanizer_local.core.exporters import (
 )
 from humanizer_local.core.ollama_client import check_ollama_status
 from humanizer_local.core.pipeline import process_file_full, process_text_full
+from humanizer_local.core.readiness import evaluate_academic_readiness
 from humanizer_local.core.report_exporter import build_report_html_bytes, build_report_json_bytes
 from humanizer_local.core.rules_loader import get_rules_inventory
 from humanizer_local.core.stylometry import analyze_text
@@ -192,10 +193,17 @@ def api_audit(req: AuditRequest) -> dict[str, Any]:
             neural = scan_text_neural(req.text, model=req.neural_model)
         except Exception as exc:
             neural = {"available": False, "error": f"Detector neuronal local no disponible ({exc})."}
+    m_dict = metrics.to_dict()
+    readiness = evaluate_academic_readiness(
+        before_metrics=m_dict,
+        after_metrics=m_dict,
+        neural=neural,
+    )
     return {
-        "metrics": metrics.to_dict(),
+        "metrics": m_dict,
         "unicode": uni.to_dict(),
         "neural": neural,
+        "readiness": readiness,
     }
 
 

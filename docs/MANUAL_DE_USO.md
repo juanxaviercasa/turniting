@@ -61,7 +61,17 @@ Controla qué tan agresivo es el motor determinístico (0 % IA) sobre el texto, 
 
 ---
 
-## 4. Cómo leer e interpretar el Informe Forense descargado
+## 4. Cómo leer e interpretar el Informe Forense y el Semáforo Turnitin
+
+Tanto en la pantalla web como en el informe `.html` (y `.json`) descargable verás un **Diagnóstico de Preparación Académica (Referencia Turnitin)** con escala visual y una respuesta directa sobre si conviene hacer otra pasada automática:
+
+| Banda de referencia (Indicador IA Turnitin) | Significado | Qué hacer |
+| :---: | :--- | :--- |
+| **`0 % – 19 %` (Verde · Zona segura)** | Debajo del umbral de reporte fiable de 20 % de Turnitin (en Turnitin suele mostrarse como `0 %` o `* %`). | Si las huellas Unicode son `0` y los clichés IA son `0`, tu documento está listo para revisión final de citas y estilo. |
+| **`20 % – 39 %` (Ámbar · Revisión focalizada)** | Limpieza forense completa, pero conviene mejorar algunos párrafos. | **No repitas el limpiador 0 % IA** si ya llegó a 0 clichés; revisa y parafrasea únicamente los párrafos narrativos en rojo (ignorando carátula en mayúsculas). |
+| **`40 % – 100 %` (Rojo · Riesgo alto)** | Alta uniformidad o sintaxis muy predecible. | Reescribe sintácticamente los bloques marcados (manual, Ollama local o agente IA por MCP) y vuelve a auditar. |
+
+> **Recuerda:** Turnitin evalúa **dos reportes independientes**: (1) **Escritura IA** (referenciado por PurgaLocal Studio) y (2) **Índice de Similitud / Plagio contra Internet y repositorios universitarios** (que depende de tus comillas, parafraseo y citas APA/IEEE, y no puede contrastarse contra la web desde un motor 100 % offline).
 
 El informe `.html` (y `.json`) agrupa los hallazgos en cuatro bloques:
 

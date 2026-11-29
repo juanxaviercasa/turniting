@@ -8,6 +8,7 @@ from typing import Any, Callable
 from humanizer_local.core.aidetect_client import compare_texts_neural
 from humanizer_local.core.doc_processor import FileProcessResult, process_file_bytes
 from humanizer_local.core.ollama_client import rewrite_with_local_ollama
+from humanizer_local.core.readiness import evaluate_academic_readiness
 from humanizer_local.core.stylometry import analyze_text, build_word_diff
 from humanizer_local.core.text_engine import EngineOptions, transform_text_deterministic
 from humanizer_local.core.unicode_forensics import scrub_unicode
@@ -93,13 +94,20 @@ def process_text_full(
             }
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    bm_dict = before_metrics.to_dict()
+    am_dict = after_metrics.to_dict()
+    readiness = evaluate_academic_readiness(
+        before_metrics=bm_dict,
+        after_metrics=am_dict,
+        neural=neural_report,
+    )
 
     return {
         "cleaned_text": cleaned_text,
         "elapsed_ms": elapsed_ms,
         "language": before_metrics.language,
-        "before_metrics": before_metrics.to_dict(),
-        "after_metrics": after_metrics.to_dict(),
+        "before_metrics": bm_dict,
+        "after_metrics": am_dict,
         "deltas": {
             "word_delta": after_metrics.word_count - before_metrics.word_count,
             "risk_delta": round(after_metrics.uniformity_risk_score - before_metrics.uniformity_risk_score, 1),
@@ -110,6 +118,7 @@ def process_text_full(
         },
         "stages": stages,
         "neural": neural_report,
+        "readiness": readiness,
         "diff": diff_segments,
     }
 
@@ -177,12 +186,21 @@ def process_file_full(
     if progress_cb:
         progress_cb(100, f"Completado en {elapsed_ms / 1000:.1f}s.")
 
+    file_summary = file_res.summary_dict()
+    readiness = evaluate_academic_readiness(
+        before_metrics=before_m,
+        after_metrics=after_m,
+        neural=neural_report,
+        file_info=file_summary,
+    )
+
     report = {
         "elapsed_ms": elapsed_ms,
-        "file": file_res.summary_dict(),
+        "file": file_summary,
         "before_metrics": before_m,
         "after_metrics": after_m,
         "neural": neural_report,
+        "readiness": readiness,
         "cleaned_text_preview": file_res.extracted_after_text[:4000] if file_res.extracted_after_text else "",
     }
     return file_res, report
