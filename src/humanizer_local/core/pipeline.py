@@ -120,8 +120,10 @@ def process_file_full(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    strip_hidden_white: bool = True,
     use_neural: bool = False,
     neural_model: str | None = None,
+    neural_full_doc: bool = False,
     progress_cb: ProgressCb | None = None,
 ) -> tuple[FileProcessResult, dict[str, Any]]:
     """Procesa cualquier archivo soportado y genera su auditoria estilometrica + forense + neuronal."""
@@ -140,6 +142,7 @@ def process_file_full(
         _run_text,
         options,
         metadata_mode=metadata_mode,
+        strip_hidden_white=strip_hidden_white,
         progress_cb=progress_cb,
     )
 
@@ -152,12 +155,13 @@ def process_file_full(
     neural_report: dict[str, Any] | None = None
     if use_neural and file_res.extracted_before_text.strip() and file_res.extracted_after_text.strip():
         if progress_cb:
-            progress_cb(72, "Enviando muestra al Detector Neuronal local (ai-detect)...")
+            progress_cb(72, "Iniciando Detector Neuronal local (ai-detect)...")
         try:
             neural_report = compare_texts_neural(
                 file_res.extracted_before_text,
                 file_res.extracted_after_text,
                 model=neural_model,
+                full_document=neural_full_doc,
                 progress_cb=progress_cb,
             )
         except Exception as exc:

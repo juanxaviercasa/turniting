@@ -49,7 +49,7 @@ class Settings:
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "local"))
     app_access_key: str = field(default_factory=lambda: os.getenv("APP_ACCESS_KEY", "").strip())
     default_language: str = field(default_factory=lambda: os.getenv("DEFAULT_LANGUAGE", "auto"))
-    max_upload_mb: int = field(default_factory=lambda: _as_int(os.getenv("MAX_UPLOAD_MB"), 50))
+    max_upload_mb: int = field(default_factory=lambda: _as_int(os.getenv("MAX_UPLOAD_MB"), 150))
     ollama_enabled: bool = field(default_factory=lambda: _as_bool(os.getenv("OLLAMA_ENABLED"), False))
     ollama_base_url: str = field(default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"))
     ollama_model: str = field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "llama3.2"))

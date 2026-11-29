@@ -262,10 +262,18 @@ def test_mcp_streamable_http_endpoint_initialize_list_and_call() -> None:
         assert payload["deltas"]["unicode_purged"] >= 1
 
 
-def test_async_file_job_progress_and_completion() -> None:
+def test_async_file_job_progress_white_text_and_streaming_docx_pdf_download() -> None:
     import time as _time
+    from docx.shared import RGBColor
+
     doc = Document()
     doc.core_properties.author = "Autor Tesis"
+    p_white = doc.add_paragraph()
+    p_white.add_run("software educativo Physics")
+    r_white = p_white.add_run("i")
+    r_white.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    p_white.add_run("Education Technology")
+
     for idx in range(15):
         doc.add_paragraph(f"Párrafo {idx}: En el acelerado mundo actual,\u200B cabe destacar que la física desempeña un papel fundamental.")
     buf = io.BytesIO()
@@ -275,7 +283,7 @@ def test_async_file_job_progress_and_completion() -> None:
         start = client.post(
             "/api/jobs/file",
             files={"file": ("tesis_prueba.docx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
-            data={"language": "es", "intensity": "70", "use_neural": "false"},
+            data={"language": "es", "intensity": "70", "strip_hidden_white": "true", "use_neural": "false"},
         )
         assert start.status_code == 200
         job_id = start.json()["job_id"]
@@ -292,5 +300,21 @@ def test_async_file_job_progress_and_completion() -> None:
         assert final_job is not None
         assert final_job["status"] == "done"
         assert final_job["progress_pct"] == 100
-        assert final_job["result"]["file"]["unicode_removed_count"] >= 15
-        assert final_job["result"]["download"]["filename"] == "tesis_prueba_limpio.docx"
+        res = final_job["result"]
+        assert res["file"]["unicode_removed_count"] >= 15
+        assert res["file"]["extra_details"]["hidden_white_runs_cleaned"] == 1
+        assert "Physics Education Technology" in res["cleaned_text_preview"]
+
+        # Descarga streaming Word (.docx)
+        dl_docx = client.get(res["download"]["docx_url"])
+        assert dl_docx.status_code == 200
+        assert len(dl_docx.content) > 5000
+
+        # Descarga streaming PDF (.pdf) via Microsoft Word COM / LibreOffice si esta disponible
+        if res["download"]["can_export_pdf"]:
+            dl_pdf = client.get(res["download"]["pdf_url"])
+            assert dl_pdf.status_code == 200
+            assert dl_pdf.content.startswith(b"%PDF")
+            pdf_reader = PdfReader(io.BytesIO(dl_pdf.content))
+            assert len(pdf_reader.pages) >= 1
+            assert not (pdf_reader.metadata and pdf_reader.metadata.get("/Author"))

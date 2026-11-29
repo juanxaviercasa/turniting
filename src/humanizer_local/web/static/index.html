@@ -170,11 +170,19 @@
             </select>
           </div>
           <label class="check-row"><input id="fileZeroExp" type="checkbox" /> <span>Modo Cero Expansión (1:1 en palabras)</span></label>
+          <label class="check-row"><input id="fileStripWhite" type="checkbox" checked /> <span>Purgar texto oculto / blanco (#FFFFFF) en Word</span></label>
           <label class="check-row"><input id="fileUseNeural" type="checkbox" checked /> <span>Evaluar con Detector Neuronal (DOCX / PDF / TXT)</span></label>
           <div class="control-group" style="margin-top:6px;">
             <label for="fileNeuralModel">Modelo neuronal para archivos</label>
             <select id="fileNeuralModel">
               <option value="gpttrace-150m">gpttrace-150m (ONNX · 151 MB)</option>
+            </select>
+          </div>
+          <div class="control-group" style="margin-top:6px;">
+            <label for="fileNeuralScope">Alcance en tesis extensas (100+ págs)</label>
+            <select id="fileNeuralScope">
+              <option value="fast" selected>Rápido — limpieza 100% + muestra neuronal (15–30s)</option>
+              <option value="full">Completo — limpieza 100% + neuronal por bloques (todo el documento)</option>
             </select>
           </div>
           <div class="control-group" style="margin-top:10px;">
@@ -193,6 +201,8 @@
             </div>
             <div class="btn-row">
               <button id="btnProcessFile" class="btn btn-primary" type="button" disabled data-i18n="files_btn_process">Procesar archivo en memoria</button>
+              <button id="btnDownloadDocx" class="btn btn-success" type="button" style="display:none;">Descargar Word (.docx) limpio</button>
+              <button id="btnDownloadPdf" class="btn btn-primary" type="button" style="display:none;">Descargar PDF (.pdf) limpio</button>
               <button id="btnDownloadFile" class="btn btn-success" type="button" style="display:none;" data-i18n="files_btn_download">Descargar archivo limpio</button>
             </div>
             <div id="fileProgressCard" class="progress-card" style="display:none;">

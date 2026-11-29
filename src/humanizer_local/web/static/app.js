@@ -395,6 +395,8 @@
     $("selectedFileName").textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
     $("btnProcessFile").disabled = false;
     $("btnDownloadFile").style.display = "none";
+    $("btnDownloadDocx").style.display = "none";
+    $("btnDownloadPdf").style.display = "none";
   }
 
   dropzone.addEventListener("click", () => fileInput.click());
@@ -431,6 +433,8 @@
     btn.disabled = true;
     btn.textContent = "Procesando archivo...";
     $("btnDownloadFile").style.display = "none";
+    $("btnDownloadDocx").style.display = "none";
+    $("btnDownloadPdf").style.display = "none";
     updateFileProgressUI(2, "Subiendo archivo a memoria RAM local...", 0, null);
 
     try {
@@ -440,9 +444,11 @@
       fd.append("intensity", $("fileIntensity").value);
       fd.append("zero_expansion", String($("fileZeroExp").checked));
       fd.append("metadata_mode", $("fileMetaMode").value);
+      fd.append("strip_hidden_white", String($("fileStripWhite").checked));
       fd.append("protected_terms", $("fileProtected").value);
       fd.append("use_neural", String($("fileUseNeural").checked));
       fd.append("neural_model", $("fileNeuralModel").value);
+      fd.append("neural_full_doc", String($("fileNeuralScope").value === "full"));
 
       const startRes = await fetch("/api/jobs/file", { method: "POST", headers: authHeaders(), body: fd });
       if (!startRes.ok) throw new Error(await startRes.text());
@@ -468,7 +474,15 @@
       }
 
       lastFileDownload = data.download;
-      $("btnDownloadFile").style.display = "inline-flex";
+      if (data.download.can_export_docx || data.download.can_export_pdf) {
+        if (data.download.can_export_docx) $("btnDownloadDocx").style.display = "inline-flex";
+        if (data.download.can_export_pdf) $("btnDownloadPdf").style.display = "inline-flex";
+        if (data.file.file_category !== "docx" && data.file.file_category !== "pdf") {
+          $("btnDownloadFile").style.display = "inline-flex";
+        }
+      } else {
+        $("btnDownloadFile").style.display = "inline-flex";
+      }
       $("fileReportCard").style.display = "block";
       $("fileMetaSummary").textContent =
         `${data.file.file_category.toUpperCase()} · ${(data.elapsed_ms / 1000).toFixed(1)} s · Metadatos eliminados: ${data.file.metadata_removed_count} · C2PA: ${data.file.c2pa_detected ? "DETECTADO Y PURGADO" : "No"} · Unicode purgados: ${data.file.unicode_removed_count}`;
@@ -506,18 +520,43 @@
     }
   });
 
+  async function triggerStreamDownload(url, fallbackName, btnEl, busyLabel) {
+    if (!url) return;
+    const origText = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = busyLabel;
+    try {
+      const res = await fetch(url, { headers: authHeaders() });
+      if (!res.ok) throw new Error(await res.text());
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fallbackName;
+      a.click();
+      URL.revokeObjectURL(objUrl);
+      showToast(`Descargado: ${fallbackName}`);
+    } catch (err) {
+      showToast(`Error al descargar: ${err.message}`);
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = origText;
+    }
+  }
+
   $("btnDownloadFile").addEventListener("click", () => {
     if (!lastFileDownload) return;
-    const raw = atob(lastFileDownload.base64);
-    const arr = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-    const blob = new Blob([arr], { type: lastFileDownload.content_type });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = lastFileDownload.filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerStreamDownload(lastFileDownload.url, lastFileDownload.filename, $("btnDownloadFile"), "Descargando...");
+  });
+
+  $("btnDownloadDocx").addEventListener("click", () => {
+    if (!lastFileDownload || !lastFileDownload.docx_url) return;
+    triggerStreamDownload(lastFileDownload.docx_url, lastFileDownload.docx_filename, $("btnDownloadDocx"), "Preparando Word (.docx)...");
+  });
+
+  $("btnDownloadPdf").addEventListener("click", () => {
+    if (!lastFileDownload || !lastFileDownload.pdf_url) return;
+    triggerStreamDownload(lastFileDownload.pdf_url, lastFileDownload.pdf_filename, $("btnDownloadPdf"), "Generando PDF limpio (conservando formato)...");
   });
 
   // --- INSPECTOR DE SISTEMA, DETECTOR NEURONAL Y OLLAMA LOCAL ---

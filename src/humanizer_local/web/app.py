@@ -6,6 +6,7 @@ import base64
 from contextlib import asynccontextmanager
 import io
 import json
+from pathlib import Path
 import threading
 import time
 import uuid
@@ -21,6 +22,11 @@ from pydantic import BaseModel, Field
 from humanizer_local import __version__
 from humanizer_local.config import STATIC_DIR, settings
 from humanizer_local.core.aidetect_client import check_aidetect_status, scan_text_neural
+from humanizer_local.core.exporters import (
+    build_clean_docx_from_text,
+    convert_docx_bytes_to_clean_pdf,
+    detect_pdf_export_engine,
+)
 from humanizer_local.core.ollama_client import check_ollama_status
 from humanizer_local.core.pipeline import process_file_full, process_text_full
 from humanizer_local.core.rules_loader import get_rules_inventory
@@ -136,6 +142,7 @@ def api_health() -> dict[str, Any]:
         "auth_required": bool(settings.app_access_key),
         "mcp_endpoint": "/mcp",
         "max_upload_mb": settings.max_upload_mb,
+        "pdf_export": detect_pdf_export_engine(),
         "rules_inventory": get_rules_inventory(),
         "ollama": ollama.to_dict(),
         "aidetect": aidetect.to_dict(),
@@ -203,7 +210,7 @@ def _parse_terms(raw_terms: str) -> list[str]:
 
 _FILE_JOBS: dict[str, dict[str, Any]] = {}
 _FILE_JOBS_LOCK = threading.Lock()
-_JOB_TTL_SECONDS = 600.0
+_JOB_TTL_SECONDS = 900.0
 
 
 def _prune_old_jobs() -> None:
@@ -224,13 +231,15 @@ async def api_start_file_job(
     intensity: int = Form(65),
     zero_expansion: bool = Form(False),
     metadata_mode: str = Form("strip"),
+    strip_hidden_white: bool = Form(True),
     protected_terms: str = Form(""),
     use_ollama: bool = Form(False),
     ollama_model: str = Form(""),
     use_neural: bool = Form(False),
     neural_model: str = Form(""),
+    neural_full_doc: bool = Form(False),
 ) -> JSONResponse:
-    """Inicia el procesamiento de archivo en segundo plano con progreso real (0-100%) sin timeout HTTP."""
+    """Inicia el procesamiento completo en segundo plano con progreso real (0-100%) y descarga binaria streaming."""
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="El archivo subido esta vacio.")
@@ -256,6 +265,7 @@ async def api_start_file_job(
     job_record: dict[str, Any] = {
         "job_id": job_id,
         "filename": filename,
+        "metadata_mode": meta_mode,
         "status": "running",
         "progress_pct": 2,
         "stage": f"Archivo recibido ({len(raw_bytes) / 1024:.1f} KB). Iniciando motor...",
@@ -263,6 +273,13 @@ async def api_start_file_job(
         "finished_mono": None,
         "error": None,
         "result": None,
+        "output_bytes": None,
+        "output_filename": None,
+        "content_type": None,
+        "file_category": None,
+        "cleaned_text": "",
+        "cached_pdf_bytes": None,
+        "cached_docx_bytes": None,
     }
     with _FILE_JOBS_LOCK:
         _prune_old_jobs()
@@ -282,26 +299,45 @@ async def api_start_file_job(
                 filename,
                 opts,
                 metadata_mode=meta_mode,
+                strip_hidden_white=strip_hidden_white,
                 use_neural=use_neural,
                 neural_model=neural_model or None,
+                neural_full_doc=neural_full_doc,
                 progress_cb=_on_progress,
             )
+            cat = file_res.file_category
+            pdf_engine = detect_pdf_export_engine()
+            can_docx = cat in {"docx", "pdf", "text", "latex"}
+            can_pdf = cat == "pdf" or (cat in {"docx", "text", "latex"} and bool(pdf_engine.get("available")))
+            stem = Path(file_res.output_filename).stem
             payload = {
                 **report,
                 "download": {
                     "filename": file_res.output_filename,
                     "content_type": file_res.content_type,
-                    "base64": base64.b64encode(file_res.output_bytes).decode("ascii"),
+                    "url": f"/api/jobs/{job_id}/download?format=original",
+                    "can_export_docx": can_docx,
+                    "docx_filename": f"{stem}.docx",
+                    "docx_url": f"/api/jobs/{job_id}/download?format=docx" if can_docx else None,
+                    "can_export_pdf": can_pdf,
+                    "pdf_filename": f"{stem}.pdf",
+                    "pdf_url": f"/api/jobs/{job_id}/download?format=pdf" if can_pdf else None,
+                    "pdf_engine": pdf_engine.get("engine"),
                 },
             }
             with _FILE_JOBS_LOCK:
                 rec = _FILE_JOBS.get(job_id)
                 if rec:
                     rec["progress_pct"] = 100
-                    rec["stage"] = f"Completado en {report['elapsed_ms'] / 1000:.1f}s."
+                    rec["stage"] = f"Completado al 100% en {report['elapsed_ms'] / 1000:.1f}s."
                     rec["status"] = "done"
                     rec["finished_mono"] = time.monotonic()
                     rec["result"] = payload
+                    rec["output_bytes"] = file_res.output_bytes
+                    rec["output_filename"] = file_res.output_filename
+                    rec["content_type"] = file_res.content_type
+                    rec["file_category"] = cat
+                    rec["cleaned_text"] = file_res.extracted_after_text or ""
         except Exception as exc:
             with _FILE_JOBS_LOCK:
                 rec = _FILE_JOBS.get(job_id)
@@ -316,7 +352,7 @@ async def api_start_file_job(
 
 @app.get("/api/jobs/{job_id}", dependencies=[Depends(verify_access_key)])
 def api_get_file_job(job_id: str) -> JSONResponse:
-    """Devuelve porcentaje real, etapa actual, tiempo transcurrido, ETA y resultado al terminar."""
+    """Devuelve porcentaje real, etapa actual, tiempo transcurrido, ETA y enlaces de descarga streaming."""
     with _FILE_JOBS_LOCK:
         _prune_old_jobs()
         rec = _FILE_JOBS.get(job_id)
@@ -347,6 +383,74 @@ def api_get_file_job(job_id: str) -> JSONResponse:
         if rec["status"] == "done":
             body["result"] = rec["result"]
     return JSONResponse(content=body)
+
+
+@app.get("/api/jobs/{job_id}/download", dependencies=[Depends(verify_access_key)])
+def api_download_file_job(job_id: str, format: str = "original") -> StreamingResponse:
+    """Descarga binaria directa (streaming) en formato original, Word (.docx) o PDF (.pdf) limpio."""
+    fmt = (format or "original").strip().lower()
+    with _FILE_JOBS_LOCK:
+        rec = _FILE_JOBS.get(job_id)
+        if not rec or rec["status"] != "done" or rec["output_bytes"] is None:
+            raise HTTPException(status_code=404, detail="Archivo no disponible o trabajo aun en curso.")
+        out_bytes = rec["output_bytes"]
+        out_name = rec["output_filename"] or "documento_limpio"
+        out_mime = rec["content_type"] or "application/octet-stream"
+        cat = rec["file_category"]
+        meta_mode = rec["metadata_mode"]
+        cleaned_text = rec["cleaned_text"]
+        cached_pdf = rec["cached_pdf_bytes"]
+        cached_docx = rec["cached_docx_bytes"]
+
+    stem = Path(out_name).stem
+
+    if fmt == "original":
+        target_bytes, target_name, target_mime = out_bytes, out_name, out_mime
+    elif fmt == "docx":
+        if cat == "docx":
+            target_bytes, target_name, target_mime = (
+                out_bytes,
+                f"{stem}.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        elif cleaned_text.strip():
+            if cached_docx is None:
+                cached_docx = build_clean_docx_from_text(cleaned_text, metadata_mode=meta_mode)
+                with _FILE_JOBS_LOCK:
+                    if job_id in _FILE_JOBS:
+                        _FILE_JOBS[job_id]["cached_docx_bytes"] = cached_docx
+            target_bytes, target_name, target_mime = (
+                cached_docx,
+                f"{stem}.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        else:
+            raise HTTPException(status_code=400, detail="Este tipo de archivo no se puede exportar a Word (.docx).")
+    elif fmt == "pdf":
+        if cat == "pdf":
+            target_bytes, target_name, target_mime = out_bytes, f"{stem}.pdf", "application/pdf"
+        elif cat in {"docx", "text", "latex"}:
+            if cached_pdf is None:
+                source_docx = out_bytes if cat == "docx" else build_clean_docx_from_text(cleaned_text, metadata_mode=meta_mode)
+                try:
+                    cached_pdf, _ = convert_docx_bytes_to_clean_pdf(source_docx, metadata_mode=meta_mode)
+                except Exception as exc:
+                    raise HTTPException(status_code=500, detail=f"Error al generar PDF limpio: {exc}") from exc
+                with _FILE_JOBS_LOCK:
+                    if job_id in _FILE_JOBS:
+                        _FILE_JOBS[job_id]["cached_pdf_bytes"] = cached_pdf
+            target_bytes, target_name, target_mime = cached_pdf, f"{stem}.pdf", "application/pdf"
+        else:
+            raise HTTPException(status_code=400, detail="Este tipo de archivo no se puede exportar a PDF.")
+    else:
+        raise HTTPException(status_code=400, detail="Formato invalido. Usa: original, docx o pdf.")
+
+    safe_name = quote(target_name)
+    return StreamingResponse(
+        io.BytesIO(target_bytes),
+        media_type=target_mime,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+    )
 
 
 @app.post("/api/process/file", dependencies=[Depends(verify_access_key)])

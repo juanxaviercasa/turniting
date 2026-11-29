@@ -87,21 +87,86 @@ def _clean_output_name(filename: str) -> str:
     return f"{p.stem}_limpio{p.suffix}"
 
 
-def _process_paragraph_runs(paragraph: Any, processor: TextProcessorFn, options: EngineOptions) -> tuple[str, str]:
+def _is_hidden_or_white_run(run: Any) -> bool:
+    """Detecta texto oculto en Word (w:vanish o fuente blanca #FFFFFF usada como separador fantasma)."""
+    rpr = run._r.find(f"{{{W_NS}}}rPr")
+    if rpr is None:
+        return False
+    if rpr.find(f"{{{W_NS}}}vanish") is not None or rpr.find(f"{{{W_NS}}}webHidden") is not None:
+        return True
+    color = rpr.find(f"{{{W_NS}}}color")
+    if color is not None:
+        val = (color.attrib.get(f"{{{W_NS}}}val") or "").strip().upper()
+        theme = (color.attrib.get(f"{{{W_NS}}}themeColor") or "").strip().lower()
+        if val in {"FFFFFF", "FEFEFE", "FDFDFD"} or theme == "background1":
+            # Solo purgar texto blanco si no esta sobre un sombreado oscuro (w:shd)
+            shd = rpr.find(f"{{{W_NS}}}shd")
+            fill = (shd.attrib.get(f"{{{W_NS}}}fill") or "").upper() if shd is not None else ""
+            if not fill or fill in {"AUTO", "FFFFFF", "CLEAR"}:
+                txt = (run.text or "").strip()
+                # Trampa tipica de tesis: caracteres cortos blancos entre palabras ('i', '.', '-', etc.)
+                if txt and len(txt) <= 3:
+                    return True
+    return False
+
+
+def _scrub_hidden_white_runs(paragraph: Any) -> int:
+    """Reemplaza runs blancos/ocultos cortos entre palabras por espacio limpio (ej. Physics[i blanco]Education -> Physics Education)."""
+    cleaned = 0
+    runs = paragraph.runs
+    for idx, run in enumerate(runs):
+        if run.text and _is_hidden_or_white_run(run):
+            prev_txt = runs[idx - 1].text if idx > 0 else ""
+            next_txt = runs[idx + 1].text if idx + 1 < len(runs) else ""
+            needs_space = bool(prev_txt and not prev_txt.endswith(" ") and next_txt and not next_txt.startswith(" "))
+            run.text = " " if needs_space else ""
+            # Quitar propiedad de color blanco/vanish del run limpiado
+            rpr = run._r.find(f"{{{W_NS}}}rPr")
+            if rpr is not None:
+                for tag in ("color", "vanish", "webHidden"):
+                    node = rpr.find(f"{{{W_NS}}}{tag}")
+                    if node is not None:
+                        rpr.remove(node)
+            cleaned += 1
+    return cleaned
+
+
+def _collect_table_paragraphs(table: Any, out: list[Any]) -> None:
+    """Recorre recursivamente tablas y tablas anidadas sin duplicar celdas combinadas."""
+    seen_cells: set[int] = set()
+    for row in table.rows:
+        for cell in row.cells:
+            cell_id = id(cell._tc)
+            if cell_id in seen_cells:
+                continue
+            seen_cells.add(cell_id)
+            out.extend(cell.paragraphs)
+            for nested_table in cell.tables:
+                _collect_table_paragraphs(nested_table, out)
+
+
+def _process_paragraph_runs(
+    paragraph: Any,
+    processor: TextProcessorFn,
+    options: EngineOptions,
+    *,
+    strip_hidden_white: bool = True,
+) -> tuple[str, str, int]:
     """Edita parrafos Word in-place preservando negritas/cursivas/estilos por run."""
+    hidden_removed = _scrub_hidden_white_runs(paragraph) if strip_hidden_white else 0
     before = paragraph.text
     if not before or not before.strip():
-        return "", ""
+        return "", "", hidden_removed
 
     runs = paragraph.runs
     if not runs:
-        return before, before
+        return before, before, hidden_removed
 
     # Si todos los runs tienen texto simple o solo hay 1 run, procesar en bloque y preservar estilo del primer run
     if len(runs) == 1:
         after = processor(runs[0].text, options)
         runs[0].text = after
-        return before, after
+        return before, after, hidden_removed
 
     # Multi-run: verificar si hay formatos distintos entre runs
     styles_set = {
@@ -115,7 +180,7 @@ def _process_paragraph_runs(paragraph: Any, processor: TextProcessorFn, options:
         runs[0].text = after
         for extra_run in runs[1:]:
             extra_run.text = ""
-        return before, after
+        return before, after, hidden_removed
 
     # Formato mixto (negritas/cursivas intercaladas): procesar run a run para preservar formato exacto
     for run in runs:
@@ -125,7 +190,7 @@ def _process_paragraph_runs(paragraph: Any, processor: TextProcessorFn, options:
             core = processor(run.text.strip(), options)
             run.text = f"{leading}{core}{trailing}"
 
-    return before, paragraph.text
+    return before, paragraph.text, hidden_removed
 
 
 def _sanitize_docx_package(raw_docx_bytes: bytes, metadata_mode: str = "strip") -> tuple[bytes, list[str], bool]:
@@ -174,13 +239,21 @@ def _sanitize_docx_package(raw_docx_bytes: bytes, metadata_mode: str = "strip") 
                 except Exception:
                     pass
 
-            # 2. Limpiar docProps/app.xml
+            # 2. Limpiar docProps/app.xml respetando estrictamente el esquema XSD de OOXML (Word 16+)
             elif name == "docProps/app.xml":
                 try:
                     root = etree.fromstring(data)
                     for child in list(root):
                         tag_local = etree.QName(child).localname
-                        if tag_local in {"Application", "AppVersion", "Company", "Manager", "Template", "TotalTime", "HyperlinkBase"}:
+                        if tag_local == "TotalTime":
+                            if child.text and child.text.strip() and child.text.strip() != "0":
+                                removed.append(f"DOCX app.TotalTime: '{child.text.strip()}'")
+                            child.text = "0"
+                        elif tag_local == "AppVersion":
+                            if child.text and child.text.strip():
+                                removed.append(f"DOCX app.AppVersion: '{child.text.strip()[:40]}'")
+                            root.remove(child)
+                        elif tag_local in {"Application", "Company", "Manager", "Template", "HyperlinkBase"}:
                             if child.text and child.text.strip():
                                 removed.append(f"DOCX app.{tag_local}: '{child.text.strip()[:40]}'")
                             child.text = "Document" if (metadata_mode == "neutralize" and tag_local == "Application") else ""
@@ -188,8 +261,8 @@ def _sanitize_docx_package(raw_docx_bytes: bytes, metadata_mode: str = "strip") 
                 except Exception:
                     pass
 
-            # 3. Limpiar huellas de sesion w:rsid* y referencias a comentarios en document.xml / settings.xml
-            elif name in {"word/document.xml", "word/settings.xml"}:
+            # 3. Limpiar huellas de sesion w:rsid* en document.xml, settings.xml, footnotes.xml y endnotes.xml
+            elif name in {"word/document.xml", "word/settings.xml", "word/footnotes.xml", "word/endnotes.xml"}:
                 try:
                     root = etree.fromstring(data)
                     rsid_count = 0
@@ -259,6 +332,7 @@ def process_docx_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    strip_hidden_white: bool = True,
     progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
     if progress_cb:
@@ -269,27 +343,36 @@ def process_docx_bytes(
 
     all_paragraphs: list[Any] = list(doc.paragraphs)
     for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                all_paragraphs.extend(cell.paragraphs)
+        _collect_table_paragraphs(table, all_paragraphs)
     for section in doc.sections:
-        all_paragraphs.extend(section.header.paragraphs)
-        all_paragraphs.extend(section.footer.paragraphs)
+        for hdr_ftr in (
+            section.header,
+            section.first_page_header,
+            section.even_page_header,
+            section.footer,
+            section.first_page_footer,
+            section.even_page_footer,
+        ):
+            all_paragraphs.extend(hdr_ftr.paragraphs)
+            for t in hdr_ftr.tables:
+                _collect_table_paragraphs(t, all_paragraphs)
 
     total_p = max(1, len(all_paragraphs))
-    step_report = max(1, total_p // 20)
+    step_report = max(1, total_p // 25)
+    total_hidden_white = 0
 
     for idx, p in enumerate(all_paragraphs, start=1):
-        b, a = _process_paragraph_runs(p, processor, options)
+        b, a, h_cnt = _process_paragraph_runs(p, processor, options, strip_hidden_white=strip_hidden_white)
+        total_hidden_white += h_cnt
         if b:
             before_chunks.append(b)
             after_chunks.append(a)
         if progress_cb and (idx == 1 or idx % step_report == 0 or idx == total_p):
             pct = 12 + int((idx / total_p) * 38)  # 12% -> 50%
-            progress_cb(pct, f"Limpiando párrafos y tablas Word ({idx}/{total_p})...")
+            progress_cb(pct, f"Limpiando 100% de párrafos y tablas Word ({idx}/{total_p})...")
 
     if progress_cb:
-        progress_cb(53, "Purgando metadatos XML (docProps, w:rsid*) e imágenes C2PA incrustadas...")
+        progress_cb(53, "Purgando metadatos XML (docProps, w:rsid*, notas) e imágenes C2PA...")
 
     intermediate = io.BytesIO()
     doc.save(intermediate)
@@ -297,6 +380,8 @@ def process_docx_bytes(
         intermediate.getvalue(),
         metadata_mode=metadata_mode,
     )
+    if total_hidden_white > 0:
+        removed_meta.insert(0, f"Texto oculto / color blanco (#FFFFFF o vanish) limpiado en Word: {total_hidden_white} fragmentos")
 
     if progress_cb:
         progress_cb(64, "Documento Word limpio empaquetado. Calculando métricas forenses...")
@@ -318,6 +403,8 @@ def process_docx_bytes(
         extracted_after_text=after_text,
         extra_details={
             "paragraphs_processed": len(before_chunks),
+            "total_paragraph_nodes": total_p,
+            "hidden_white_runs_cleaned": total_hidden_white,
             "metadata_mode": metadata_mode,
         },
     )
@@ -550,13 +637,22 @@ def process_file_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    strip_hidden_white: bool = True,
     progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
     """Enrutador principal de archivos por extension."""
     ext = Path(filename).suffix.lower()
 
     if ext == ".docx":
-        return process_docx_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode, progress_cb=progress_cb)
+        return process_docx_bytes(
+            raw_bytes,
+            filename,
+            processor,
+            options,
+            metadata_mode=metadata_mode,
+            strip_hidden_white=strip_hidden_white,
+            progress_cb=progress_cb,
+        )
     if ext == ".pdf":
         return process_pdf_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode, progress_cb=progress_cb)
     if ext in IMAGE_EXTENSIONS:

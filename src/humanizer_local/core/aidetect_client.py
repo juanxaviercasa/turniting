@@ -281,20 +281,152 @@ def scan_text_neural(
         return {"available": True, "sampling_note": sampling_note, **summary}
 
 
+def _split_into_chunks(text: str, chunk_chars: int = 24000) -> list[str]:
+    """Divide una tesis extensa en bloques completos por saltos de parrafo sin perder texto."""
+    paragraphs = text.split("\n")
+    chunks: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for p in paragraphs:
+        if cur and (cur_len + len(p) + 1) > chunk_chars:
+            chunks.append("\n".join(cur))
+            cur = [p]
+            cur_len = len(p)
+        else:
+            cur.append(p)
+            cur_len += len(p) + 1
+    if cur:
+        chunks.append("\n".join(cur))
+    return [c for c in chunks if c.strip()]
+
+
 def compare_texts_neural(
     before_text: str,
     after_text: str,
     *,
     model: str | None = None,
+    full_document: bool = False,
     progress_cb: ProgressCb | None = None,
 ) -> dict[str, Any]:
-    """Compara Antes vs. Despues en una sola llamada atomica contra `ai-detect` local."""
+    """Compara Antes vs. Despues contra `ai-detect` local (modo rapido o 100% completo por bloques)."""
     if not before_text.strip() or not after_text.strip():
         return {"available": False, "error": "Se requiere texto antes y despues para la comparacion neuronal."}
 
     base_url = settings.validate_aidetect_url()
     selected_model = (model or settings.aidetect_default_model).strip()
     timeout_s = float(settings.aidetect_timeout_seconds)
+
+    if full_document and len(before_text.strip()) > settings.aidetect_max_chars:
+        before_chunks = _split_into_chunks(before_text, chunk_chars=24000)
+        after_chunks = _split_into_chunks(after_text, chunk_chars=24000)
+        n_blocks = max(len(before_chunks), len(after_chunks))
+        # Alinear pares de bloques
+        pairs = [
+            (
+                before_chunks[min(i, len(before_chunks) - 1)],
+                after_chunks[min(i, len(after_chunks) - 1)],
+            )
+            for i in range(n_blocks)
+        ]
+
+        b_cal_list: list[float] = []
+        a_cal_list: list[float] = []
+        b_raw_list: list[float] = []
+        a_raw_list: list[float] = []
+        b_mean_list: list[float] = []
+        a_mean_list: list[float] = []
+        b_flagged = 0
+        a_flagged = 0
+        b_total_s = 0
+        a_total_s = 0
+        b_words = 0
+        a_words = 0
+        sample_sentences: list[dict[str, Any]] = []
+
+        with httpx.Client(timeout=timeout_s) as client:
+            for idx, (b_blk, a_blk) in enumerate(pairs, start=1):
+                seg_start = 72 + int(((idx - 1) / n_blocks) * 25)
+                seg_end = 72 + int((idx / n_blocks) * 25)
+                if progress_cb:
+                    progress_cb(seg_start, f"Detector Neuronal completo: analizando bloque {idx}/{n_blocks}...")
+                start_resp = client.post(
+                    f"{base_url}/api/start/compare",
+                    json={"a": {"text": b_blk}, "b": {"text": a_blk}, "models": [selected_model]},
+                )
+                start_resp.raise_for_status()
+                job_id = start_resp.json()["job_id"]
+                result = _poll_job(
+                    client,
+                    base_url,
+                    job_id,
+                    timeout_s,
+                    progress_cb=progress_cb,
+                    pct_start=seg_start,
+                    pct_end=seg_end,
+                )
+                sa = _summarize_scan(client.get(f"{base_url}/api/scans/{result['a']}").json(), base_url)
+                sb = _summarize_scan(client.get(f"{base_url}/api/scans/{result['b']}").json(), base_url)
+                if sa["calibrated_ai_pct"] is not None:
+                    b_cal_list.append(sa["calibrated_ai_pct"])
+                if sb["calibrated_ai_pct"] is not None:
+                    a_cal_list.append(sb["calibrated_ai_pct"])
+                b_raw_list.append(sa["document_raw_ai_pct"])
+                a_raw_list.append(sb["document_raw_ai_pct"])
+                b_mean_list.append(sa["sentence_mean_ai_pct"])
+                a_mean_list.append(sb["sentence_mean_ai_pct"])
+                b_flagged += sa["flagged_sentences"]
+                a_flagged += sb["flagged_sentences"]
+                b_total_s += sa["total_sentences"]
+                a_total_s += sb["total_sentences"]
+                b_words += sa["words"]
+                a_words += sb["words"]
+                if len(sample_sentences) < 40:
+                    sample_sentences.extend(sb["sentences"][: max(0, 40 - len(sample_sentences))])
+
+        def _avg(vals: list[float]) -> float:
+            return round(sum(vals) / len(vals), 1) if vals else 0.0
+
+        b_cal = _avg(b_cal_list) if b_cal_list else _avg(b_raw_list)
+        a_cal = _avg(a_cal_list) if a_cal_list else _avg(a_raw_list)
+        b_verdict = "Probable IA" if b_cal >= 55 else "Incierto / Mixto" if b_cal >= 35 else "Probable Humano"
+        a_verdict = "Probable IA" if a_cal >= 55 else "Incierto / Mixto" if a_cal >= 35 else "Probable Humano"
+
+        return {
+            "available": True,
+            "model": selected_model,
+            "sampling_note": f"Análisis neuronal completo del 100% del documento ejecutado en {n_blocks} bloques secuenciales sin truncamiento ({b_words:,} palabras).",
+            "before": {
+                "model": selected_model,
+                "words": b_words,
+                "verdict": b_verdict,
+                "calibrated_ai_pct": b_cal,
+                "document_raw_ai_pct": _avg(b_raw_list),
+                "sentence_mean_ai_pct": _avg(b_mean_list),
+                "confidence": "alta",
+                "flagged_sentences": b_flagged,
+                "total_sentences": b_total_s,
+                "sentences": [],
+            },
+            "after": {
+                "model": selected_model,
+                "words": a_words,
+                "verdict": a_verdict,
+                "calibrated_ai_pct": a_cal,
+                "document_raw_ai_pct": _avg(a_raw_list),
+                "sentence_mean_ai_pct": _avg(a_mean_list),
+                "confidence": "alta",
+                "flagged_sentences": a_flagged,
+                "total_sentences": a_total_s,
+                "sentences": sample_sentences,
+            },
+            "delta": {
+                "calibrated_ai_pct": round(a_cal - b_cal, 1),
+                "document_raw_ai_pct": round(_avg(a_raw_list) - _avg(b_raw_list), 1),
+                "sentence_mean_ai_pct": round(_avg(a_mean_list) - _avg(b_mean_list), 1),
+                "flagged_sentences": a_flagged - b_flagged,
+            },
+        }
+
     sample_before, note_before = _sample_for_neural(before_text)
     sample_after, _ = _sample_for_neural(after_text)
 
