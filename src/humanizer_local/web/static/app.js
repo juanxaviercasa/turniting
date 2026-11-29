@@ -291,7 +291,7 @@
           <div class="turnitin-seg seg-good">0–19%<small>Zona segura</small></div>
           <div class="turnitin-seg seg-warn">20–39%<small>Revisión</small></div>
           <div class="turnitin-seg seg-bad">40–100%<small>Riesgo alto IA</small></div>
-          <div class="turnitin-marker" style="left:${clamped.toFixed(1)}%;">Tu trabajo: ${clamped.toFixed(1)}%</div>
+          <div class="turnitin-marker" style="--marker-left:${clamped.toFixed(1)}%;">Tu trabajo: ${clamped.toFixed(1)}%</div>
         </div>
 
         <div class="readiness-pass">

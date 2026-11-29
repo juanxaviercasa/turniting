@@ -164,7 +164,7 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
           <div class="scale-seg seg-good" style="width:20%;">0–19%<br/><span>Zona segura</span></div>
           <div class="scale-seg seg-warn" style="width:20%;">20–39%<br/><span>Revisión</span></div>
           <div class="scale-seg seg-bad" style="width:60%;">40–100%<br/><span>Riesgo alto IA</span></div>
-          <div class="scale-marker" style="left:{marker_clamped:.1f}%;" title="Posición actual: {marker_clamped:.1f}%">
+          <div class="scale-marker" style="--marker-left:{marker_clamped:.1f}%;" title="Posición actual: {marker_clamped:.1f}%">
             <span>Tu trabajo: {marker_clamped:.1f}%</span>
           </div>
         </div>
@@ -280,11 +280,20 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     .seg-good {{ background: #dcfce7; color: #166534; border-radius: 7px 0 0 7px; }}
     .seg-warn {{ background: #fef3c7; color: #92400e; }}
     .seg-bad {{ background: #fee2e2; color: #991b1b; border-radius: 0 7px 7px 0; }}
-    .scale-marker {{ position: absolute; top: -24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }}
+    .scale-marker {{ position: absolute; top: -24px; left: clamp(54px, var(--marker-left, 50%), calc(100% - 54px)); transform: translateX(-50%); background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }}
     .scale-marker::after {{ content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border-width: 5px 5px 0 5px; border-style: solid; border-color: #0f172a transparent transparent transparent; }}
     .pass-box {{ background: #f1f5f9; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 8px; }}
     .steps-list {{ margin: 0; padding-left: 20px; font-size: 13px; display: grid; gap: 6px; }}
+    .card {{ overflow-x: auto; }}
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+    @media (max-width: 640px) {{
+      body {{ padding: 12px; }}
+      header {{ flex-direction: column; }}
+      h1 {{ font-size: 18px; }}
+      .kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+      .kpi-val {{ font-size: 16px; }}
+      .print-btn {{ width: 100%; }}
+    }}
     th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }}
     th {{ background: #f1f5f9; font-weight: 600; }}
     td.num, th.num {{ text-align: right; white-space: nowrap; }}
