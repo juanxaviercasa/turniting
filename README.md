@@ -45,6 +45,14 @@ Este repositorio ya incluye la cabecera YAML de Hugging Face Spaces y un `Docker
 2. Vincula tu repositorio de GitHub (o agrega el Space como remoto `git remote add hf https://huggingface.co/spaces/TU_USUARIO/purgalocal-studio && git push hf main`) o configura el workflow `.github/workflows/sync-hf-space.yml` con tu `HF_TOKEN` (Secret) y `HF_SPACE_REPO` (Variable: `TU_USUARIO/purgalocal-studio`).
 3. *(Opcional — Privacidad)* Si deseas proteger tu URL pública con contraseña, añade `APP_ACCESS_KEY=tu_clave_segura` en **Settings → Variables and secrets** del Space.
 
+## Conectar por MCP (ChatGPT, Antigravity, Claude Desktop, Cursor)
+
+PurgaLocal Studio expone un servidor **MCP nativo** con doble transporte:
+- **Streamable HTTP (para ChatGPT y agentes remotos):** `http://127.0.0.1:8000/mcp` (o `https://purgalocal.sistemazenit.com/mcp` vía Cloudflare Tunnel).
+- **STDIO local (para Antigravity, Claude Desktop y Cursor, con soporte de archivos locales `.docx`/`.pdf`):** `uv run purgalocal-mcp`.
+
+Consulta la guía completa con configuraciones listas para copiar en [`docs/MCP_INTEGRATION.md`](docs/MCP_INTEGRATION.md).
+
 ## Variables de entorno relevantes
 
 Consulta `.env.example` para ver todas las opciones (`APP_ACCESS_KEY`, `AIDETECT_ENABLED`, `OLLAMA_ENABLED`, `MAX_UPLOAD_MB`, `CORS_ORIGINS`).

@@ -59,6 +59,7 @@ class Settings:
     aidetect_base_url: str = field(default_factory=lambda: os.getenv("AIDETECT_BASE_URL", "http://127.0.0.1:8765"))
     aidetect_default_model: str = field(default_factory=lambda: os.getenv("AIDETECT_DEFAULT_MODEL", "gpttrace-150m"))
     aidetect_timeout_seconds: int = field(default_factory=lambda: _as_int(os.getenv("AIDETECT_TIMEOUT_SECONDS"), 60))
+    mcp_allow_http_local_files: bool = field(default_factory=lambda: _as_bool(os.getenv("MCP_ALLOW_HTTP_LOCAL_FILES"), False))
     zero_retention_mode: bool = field(default_factory=lambda: _as_bool(os.getenv("ZERO_RETENTION_MODE"), True))
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(

@@ -199,3 +199,64 @@ def test_layer2_zip_batch_and_fastapi_endpoints() -> None:
     zjson = zip_resp.json()
     assert zjson["file"]["c2pa_detected"] is True
     assert zjson["file"]["unicode_removed_count"] >= 1
+
+
+def test_mcp_streamable_http_endpoint_initialize_list_and_call() -> None:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    with TestClient(app) as client:
+        init = client.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pytest", "version": "1.0"},
+                },
+            },
+        )
+        assert init.status_code == 200
+        init_data = init.json()
+        assert init_data["result"]["serverInfo"]["name"] == "purgalocal-studio"
+
+        listed = client.post(
+            "/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        )
+        assert listed.status_code == 200
+        tool_names = {t["name"] for t in listed.json()["result"]["tools"]}
+        assert {"clean_text", "audit_text", "scrub_unicode_text", "detect_ai_neural", "system_status"}.issubset(tool_names)
+        # En HTTP remoto las herramientas de rutas locales deben estar desactivadas por seguridad
+        assert "clean_local_file" not in tool_names
+
+        called = client.post(
+            "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "clean_text",
+                    "arguments": {
+                        "text": "En el acelerado mundo actual,\u200B cabe destacar que esto desempeña un papel fundamental.",
+                        "language": "es",
+                        "intensity": 80,
+                    },
+                },
+            },
+        )
+        assert called.status_code == 200
+        result_text = called.json()["result"]["content"][0]["text"]
+        import json as _json
+        payload = _json.loads(result_text)
+        assert "desempeña un papel fundamental" not in payload["cleaned_text"]
+        assert "\u200B" not in payload["cleaned_text"]
+        assert payload["deltas"]["unicode_purged"] >= 1

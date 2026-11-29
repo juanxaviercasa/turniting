@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import base64
+from contextlib import asynccontextmanager
 import io
 import json
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -23,20 +24,52 @@ from humanizer_local.core.rules_loader import get_rules_inventory
 from humanizer_local.core.stylometry import analyze_text
 from humanizer_local.core.text_engine import EngineOptions
 from humanizer_local.core.unicode_forensics import audit_unicode_only
+from humanizer_local.mcp_server import build_mcp_http_app
+
+mcp_http_app = build_mcp_http_app()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    lifespan_ctx = getattr(getattr(mcp_http_app, "router", None), "lifespan_context", None)
+    if lifespan_ctx is not None:
+        async with lifespan_ctx(mcp_http_app):
+            yield
+    else:
+        yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version=__version__,
-    description="API REST 100% local de limpieza forense Unicode/C2PA/metadatos y reestructuracion deterministica.",
+    description="API REST + MCP Streamable HTTP 100% local de limpieza forense Unicode/C2PA/metadatos y reestructuracion deterministica.",
+    lifespan=_lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
+    allow_origins=list(settings.cors_origins) + ["https://chatgpt.com", "https://chat.openai.com"],
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["Mcp-Session-Id"],
 )
+
+
+@app.middleware("http")
+async def protect_mcp_endpoint(request: Request, call_next: Any) -> Any:
+    """Si APP_ACCESS_KEY esta definida, exige Bearer token o X-Access-Key tambien en /mcp."""
+    if request.url.path.rstrip("/") == "/mcp" and settings.app_access_key and request.method != "OPTIONS":
+        x_key = (request.headers.get("x-access-key") or "").strip()
+        auth_hdr = (request.headers.get("authorization") or "").strip()
+        bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+        if x_key != settings.app_access_key and bearer != settings.app_access_key:
+            return JSONResponse(
+                {"error": "Autorizacion requerida para /mcp (Authorization: Bearer <APP_ACCESS_KEY> o X-Access-Key)."},
+                status_code=401,
+            )
+    return await call_next(request)
+
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -92,6 +125,7 @@ def api_health() -> dict[str, Any]:
         "external_servers": 0,
         "zero_retention": settings.zero_retention_mode,
         "auth_required": bool(settings.app_access_key),
+        "mcp_endpoint": "/mcp",
         "max_upload_mb": settings.max_upload_mb,
         "rules_inventory": get_rules_inventory(),
         "ollama": ollama.to_dict(),
@@ -250,3 +284,7 @@ async def api_process_file_download(
         "X-PurgaLocal-Elapsed-Ms": str(report["elapsed_ms"]),
     }
     return StreamingResponse(io.BytesIO(file_res.output_bytes), media_type=file_res.content_type, headers=headers)
+
+
+# Montar MCP Streamable HTTP al final para exponer /mcp sin redireccion 307 y sin interferir con / o /api/*
+app.mount("/", mcp_http_app)
