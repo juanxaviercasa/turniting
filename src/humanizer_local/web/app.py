@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import asynccontextmanager
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -73,7 +74,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def protect_mcp_endpoint(request: Request, call_next: Any) -> Any:
-    """Si APP_ACCESS_KEY esta definida, exige Bearer token o X-Access-Key tambien en /mcp."""
+    """Si APP_ACCESS_KEY esta definida, exige Bearer token o X-Access-Key tambien en /mcp,
+    y evita cache obsoleto de CDN/Cloudflare en activos estaticos y polling de trabajos."""
     if request.url.path.rstrip("/") == "/mcp" and settings.app_access_key and request.method != "OPTIONS":
         x_key = (request.headers.get("x-access-key") or "").strip()
         auth_hdr = (request.headers.get("authorization") or "").strip()
@@ -83,7 +85,14 @@ async def protect_mcp_endpoint(request: Request, call_next: Any) -> Any:
                 {"error": "Autorizacion requerida para /mcp (Authorization: Bearer <APP_ACCESS_KEY> o X-Access-Key)."},
                 status_code=401,
             )
-    return await call_next(request)
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/") or path.startswith("/api/jobs/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["CDN-Cache-Control"] = "no-store"
+        response.headers["Cloudflare-CDN-Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -122,9 +131,22 @@ def verify_access_key(x_access_key: str | None = Header(default=None)) -> None:
         raise HTTPException(status_code=401, detail="Clave de acceso requerida o incorrecta (X-Access-Key).")
 
 
+def _asset_version(rel_path: str) -> str:
+    target = STATIC_DIR / rel_path
+    try:
+        return hashlib.sha256(target.read_bytes()).hexdigest()[:10]
+    except OSError:
+        return __version__
+
+
 @app.get("/", include_in_schema=False)
-def serve_index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def serve_index() -> HTMLResponse:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    css_v = _asset_version("styles.css")
+    js_v = _asset_version("app.js")
+    html = html.replace('href="/static/styles.css"', f'href="/static/styles.css?v={css_v}"')
+    html = html.replace('src="/static/app.js"', f'src="/static/app.js?v={js_v}"')
+    return HTMLResponse(content=html)
 
 
 @app.get("/api/health")

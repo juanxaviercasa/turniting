@@ -457,7 +457,10 @@
       let data = null;
       while (true) {
         await new Promise((r) => setTimeout(r, 400));
-        const pollRes = await fetch(`/api/jobs/${job_id}`, { headers: authHeaders() });
+        const pollRes = await fetch(`/api/jobs/${job_id}?_=${Date.now()}`, {
+          headers: authHeaders(),
+          cache: "no-store",
+        });
         if (!pollRes.ok) throw new Error(await pollRes.text());
         const job = await pollRes.json();
 
