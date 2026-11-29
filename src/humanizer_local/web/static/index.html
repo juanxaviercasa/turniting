@@ -195,6 +195,16 @@
               <button id="btnProcessFile" class="btn btn-primary" type="button" disabled data-i18n="files_btn_process">Procesar archivo en memoria</button>
               <button id="btnDownloadFile" class="btn btn-success" type="button" style="display:none;" data-i18n="files_btn_download">Descargar archivo limpio</button>
             </div>
+            <div id="fileProgressCard" class="progress-card" style="display:none;">
+              <div class="progress-head">
+                <span id="fileProgressPct" class="progress-pct">0%</span>
+                <span id="fileProgressTime" class="progress-meta">Transcurrido: 0.0s · Calculando restante...</span>
+              </div>
+              <div class="progress-track">
+                <div id="fileProgressFill" class="progress-fill"></div>
+              </div>
+              <div id="fileProgressStage" class="progress-stage">Iniciando procesamiento local...</div>
+            </div>
           </div>
 
           <div id="fileReportCard" class="card" style="display:none;">

@@ -50,6 +50,7 @@ RSID_ATTRS = {
 }
 
 TextProcessorFn = Callable[[str, EngineOptions], str]
+ProgressCb = Callable[[int, str], None]
 
 
 @dataclass
@@ -258,33 +259,37 @@ def process_docx_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
+    if progress_cb:
+        progress_cb(10, "Abriendo documento Word (.docx) en memoria...")
     doc = Document(io.BytesIO(raw_bytes))
     before_chunks: list[str] = []
     after_chunks: list[str] = []
 
-    for p in doc.paragraphs:
+    all_paragraphs: list[Any] = list(doc.paragraphs)
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                all_paragraphs.extend(cell.paragraphs)
+    for section in doc.sections:
+        all_paragraphs.extend(section.header.paragraphs)
+        all_paragraphs.extend(section.footer.paragraphs)
+
+    total_p = max(1, len(all_paragraphs))
+    step_report = max(1, total_p // 20)
+
+    for idx, p in enumerate(all_paragraphs, start=1):
         b, a = _process_paragraph_runs(p, processor, options)
         if b:
             before_chunks.append(b)
             after_chunks.append(a)
+        if progress_cb and (idx == 1 or idx % step_report == 0 or idx == total_p):
+            pct = 12 + int((idx / total_p) * 38)  # 12% -> 50%
+            progress_cb(pct, f"Limpiando párrafos y tablas Word ({idx}/{total_p})...")
 
-    for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for p in cell.paragraphs:
-                    b, a = _process_paragraph_runs(p, processor, options)
-                    if b:
-                        before_chunks.append(b)
-                        after_chunks.append(a)
-
-    for section in doc.sections:
-        for container in (section.header, section.footer):
-            for p in container.paragraphs:
-                b, a = _process_paragraph_runs(p, processor, options)
-                if b:
-                    before_chunks.append(b)
-                    after_chunks.append(a)
+    if progress_cb:
+        progress_cb(53, "Purgando metadatos XML (docProps, w:rsid*) e imágenes C2PA incrustadas...")
 
     intermediate = io.BytesIO()
     doc.save(intermediate)
@@ -292,6 +297,9 @@ def process_docx_bytes(
         intermediate.getvalue(),
         metadata_mode=metadata_mode,
     )
+
+    if progress_cb:
+        progress_cb(64, "Documento Word limpio empaquetado. Calculando métricas forenses...")
 
     before_text = "\n".join(before_chunks)
     after_text = "\n".join(after_chunks)
@@ -322,8 +330,11 @@ def process_pdf_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
     """Limpia metadatos /Info, XMP /Metadata y firmas C2PA en PDF preservando paginas intactas."""
+    if progress_cb:
+        progress_cb(12, "Leyendo páginas y metadatos XMP del PDF...")
     reader = PdfReader(io.BytesIO(raw_bytes))
     writer = PdfWriter()
     removed: list[str] = []
@@ -338,7 +349,8 @@ def process_pdf_bytes(
         removed.append("PDF XMP /Metadata stream removed")
 
     extracted_pages: list[str] = []
-    for page in reader.pages:
+    total_pages = max(1, len(reader.pages))
+    for idx, page in enumerate(reader.pages, start=1):
         try:
             txt = page.extract_text() or ""
             if txt.strip():
@@ -346,6 +358,8 @@ def process_pdf_bytes(
         except Exception:
             pass
         writer.add_page(page)
+        if progress_cb and (idx == 1 or idx % max(1, total_pages // 15) == 0 or idx == total_pages):
+            progress_cb(15 + int((idx / total_pages) * 40), f"Purgando y extrayendo páginas PDF ({idx}/{total_pages})...")
 
     if metadata_mode == "neutralize":
         writer.add_metadata({"/Producer": "PDF Document", "/Creator": "Document Editor"})
@@ -449,6 +463,7 @@ def process_zip_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
     """Procesa lotes .zip en memoria con proteccion anti Zip-Slip y reporte forense incluido."""
     in_buf = io.BytesIO(raw_bytes)
@@ -461,9 +476,11 @@ def process_zip_bytes(
     after_texts: list[str] = []
 
     with zipfile.ZipFile(in_buf, "r") as zin, zipfile.ZipFile(out_buf, "w", zipfile.ZIP_DEFLATED) as zout:
-        for member in zin.infolist():
-            if member.is_dir():
-                continue
+        members = [m for m in zin.infolist() if not m.is_dir()]
+        total_members = max(1, len(members))
+        for idx, member in enumerate(members, start=1):
+            if progress_cb:
+                progress_cb(12 + int((idx / total_members) * 50), f"Procesando archivo {idx}/{total_members} del ZIP ({member.filename})...")
             # Proteccion Zip-Slip: normalizar ruta y rechazar traversal
             norm_path = posixpath.normpath(member.filename.replace("\\", "/")).lstrip("/")
             if norm_path.startswith("../") or norm_path == ".." or "/../" in norm_path:
@@ -533,16 +550,21 @@ def process_file_bytes(
     options: EngineOptions,
     *,
     metadata_mode: str = "strip",
+    progress_cb: ProgressCb | None = None,
 ) -> FileProcessResult:
     """Enrutador principal de archivos por extension."""
     ext = Path(filename).suffix.lower()
 
     if ext == ".docx":
-        return process_docx_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode)
+        return process_docx_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode, progress_cb=progress_cb)
     if ext == ".pdf":
-        return process_pdf_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode)
+        return process_pdf_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode, progress_cb=progress_cb)
     if ext in IMAGE_EXTENSIONS:
+        if progress_cb:
+            progress_cb(35, "Purgando chunks C2PA/JUMBF, EXIF, XMP y prompts IA de la imagen...")
         media_res = scrub_image_bytes(raw_bytes, filename)
+        if progress_cb:
+            progress_cb(85, "Imagen limpia sin pérdida de calidad lista.")
         mime_map = {
             "PNG": "image/png",
             "JPEG": "image/jpeg",
@@ -562,6 +584,11 @@ def process_file_bytes(
             extra_details=media_res.to_dict(),
         )
     if ext == ".zip":
-        return process_zip_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode)
+        return process_zip_bytes(raw_bytes, filename, processor, options, metadata_mode=metadata_mode, progress_cb=progress_cb)
 
-    return process_text_or_code_bytes(raw_bytes, filename, processor, options)
+    if progress_cb:
+        progress_cb(30, "Limpiando Unicode oculto y reestructurando texto/código...")
+    res = process_text_or_code_bytes(raw_bytes, filename, processor, options)
+    if progress_cb:
+        progress_cb(65, "Archivo procesado. Calculando auditoría...")
+    return res

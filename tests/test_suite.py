@@ -260,3 +260,37 @@ def test_mcp_streamable_http_endpoint_initialize_list_and_call() -> None:
         assert "desempeña un papel fundamental" not in payload["cleaned_text"]
         assert "\u200B" not in payload["cleaned_text"]
         assert payload["deltas"]["unicode_purged"] >= 1
+
+
+def test_async_file_job_progress_and_completion() -> None:
+    import time as _time
+    doc = Document()
+    doc.core_properties.author = "Autor Tesis"
+    for idx in range(15):
+        doc.add_paragraph(f"Párrafo {idx}: En el acelerado mundo actual,\u200B cabe destacar que la física desempeña un papel fundamental.")
+    buf = io.BytesIO()
+    doc.save(buf)
+
+    with TestClient(app) as client:
+        start = client.post(
+            "/api/jobs/file",
+            files={"file": ("tesis_prueba.docx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            data={"language": "es", "intensity": "70", "use_neural": "false"},
+        )
+        assert start.status_code == 200
+        job_id = start.json()["job_id"]
+
+        final_job = None
+        for _ in range(40):
+            poll = client.get(f"/api/jobs/{job_id}")
+            assert poll.status_code == 200
+            final_job = poll.json()
+            if final_job["status"] in ("done", "failed"):
+                break
+            _time.sleep(0.05)
+
+        assert final_job is not None
+        assert final_job["status"] == "done"
+        assert final_job["progress_pct"] == 100
+        assert final_job["result"]["file"]["unicode_removed_count"] >= 15
+        assert final_job["result"]["download"]["filename"] == "tesis_prueba_limpio.docx"

@@ -6,6 +6,9 @@ import base64
 from contextlib import asynccontextmanager
 import io
 import json
+import threading
+import time
+import uuid
 from typing import Any
 from urllib.parse import quote
 
@@ -26,14 +29,20 @@ from humanizer_local.core.text_engine import EngineOptions
 from humanizer_local.core.unicode_forensics import audit_unicode_only
 from humanizer_local.mcp_server import build_mcp_http_app
 
-mcp_http_app = build_mcp_http_app()
+_mcp_holder: dict[str, Any] = {"app": build_mcp_http_app()}
+
+
+async def _mcp_asgi_proxy(scope: Any, receive: Any, send: Any) -> None:
+    await _mcp_holder["app"](scope, receive, send)
 
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    lifespan_ctx = getattr(getattr(mcp_http_app, "router", None), "lifespan_context", None)
+    fresh_mcp = build_mcp_http_app()
+    _mcp_holder["app"] = fresh_mcp
+    lifespan_ctx = getattr(getattr(fresh_mcp, "router", None), "lifespan_context", None)
     if lifespan_ctx is not None:
-        async with lifespan_ctx(mcp_http_app):
+        async with lifespan_ctx(fresh_mcp):
             yield
     else:
         yield
@@ -192,6 +201,154 @@ def _parse_terms(raw_terms: str) -> list[str]:
     return [t.strip() for t in raw_terms.replace("\n", ",").split(",") if t.strip()]
 
 
+_FILE_JOBS: dict[str, dict[str, Any]] = {}
+_FILE_JOBS_LOCK = threading.Lock()
+_JOB_TTL_SECONDS = 600.0
+
+
+def _prune_old_jobs() -> None:
+    now = time.monotonic()
+    expired = [jid for jid, job in _FILE_JOBS.items() if (now - job["created_mono"]) > _JOB_TTL_SECONDS]
+    for jid in expired:
+        _FILE_JOBS.pop(jid, None)
+    if len(_FILE_JOBS) > 20:
+        oldest = sorted(_FILE_JOBS.items(), key=lambda kv: kv[1]["created_mono"])[:-20]
+        for jid, _ in oldest:
+            _FILE_JOBS.pop(jid, None)
+
+
+@app.post("/api/jobs/file", dependencies=[Depends(verify_access_key)])
+async def api_start_file_job(
+    file: UploadFile = File(...),
+    language: str = Form("auto"),
+    intensity: int = Form(65),
+    zero_expansion: bool = Form(False),
+    metadata_mode: str = Form("strip"),
+    protected_terms: str = Form(""),
+    use_ollama: bool = Form(False),
+    ollama_model: str = Form(""),
+    use_neural: bool = Form(False),
+    neural_model: str = Form(""),
+) -> JSONResponse:
+    """Inicia el procesamiento de archivo en segundo plano con progreso real (0-100%) sin timeout HTTP."""
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="El archivo subido esta vacio.")
+    if len(raw_bytes) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"El archivo supera el limite local configurado de {settings.max_upload_mb} MB.",
+        )
+
+    filename = file.filename or "documento.txt"
+    opts = EngineOptions(
+        language=language,
+        intensity=max(0, min(100, intensity)),
+        zero_expansion=zero_expansion,
+        protected_terms=_parse_terms(protected_terms),
+        use_ollama=use_ollama,
+        ollama_model=ollama_model or None,
+    )
+    meta_mode = metadata_mode if metadata_mode in {"strip", "neutralize"} else "strip"
+
+    job_id = uuid.uuid4().hex[:12]
+    now = time.monotonic()
+    job_record: dict[str, Any] = {
+        "job_id": job_id,
+        "filename": filename,
+        "status": "running",
+        "progress_pct": 2,
+        "stage": f"Archivo recibido ({len(raw_bytes) / 1024:.1f} KB). Iniciando motor...",
+        "created_mono": now,
+        "finished_mono": None,
+        "error": None,
+        "result": None,
+    }
+    with _FILE_JOBS_LOCK:
+        _prune_old_jobs()
+        _FILE_JOBS[job_id] = job_record
+
+    def _on_progress(pct: int, stage: str) -> None:
+        with _FILE_JOBS_LOCK:
+            rec = _FILE_JOBS.get(job_id)
+            if rec and rec["status"] == "running":
+                rec["progress_pct"] = max(rec["progress_pct"], min(99, int(pct)))
+                rec["stage"] = stage
+
+    def _worker() -> None:
+        try:
+            file_res, report = process_file_full(
+                raw_bytes,
+                filename,
+                opts,
+                metadata_mode=meta_mode,
+                use_neural=use_neural,
+                neural_model=neural_model or None,
+                progress_cb=_on_progress,
+            )
+            payload = {
+                **report,
+                "download": {
+                    "filename": file_res.output_filename,
+                    "content_type": file_res.content_type,
+                    "base64": base64.b64encode(file_res.output_bytes).decode("ascii"),
+                },
+            }
+            with _FILE_JOBS_LOCK:
+                rec = _FILE_JOBS.get(job_id)
+                if rec:
+                    rec["progress_pct"] = 100
+                    rec["stage"] = f"Completado en {report['elapsed_ms'] / 1000:.1f}s."
+                    rec["status"] = "done"
+                    rec["finished_mono"] = time.monotonic()
+                    rec["result"] = payload
+        except Exception as exc:
+            with _FILE_JOBS_LOCK:
+                rec = _FILE_JOBS.get(job_id)
+                if rec:
+                    rec["status"] = "failed"
+                    rec["error"] = f"No se pudo procesar el archivo: {exc}"
+                    rec["finished_mono"] = time.monotonic()
+
+    threading.Thread(target=_worker, name=f"purgalocal-job-{job_id}", daemon=True).start()
+    return JSONResponse(content={"job_id": job_id})
+
+
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(verify_access_key)])
+def api_get_file_job(job_id: str) -> JSONResponse:
+    """Devuelve porcentaje real, etapa actual, tiempo transcurrido, ETA y resultado al terminar."""
+    with _FILE_JOBS_LOCK:
+        _prune_old_jobs()
+        rec = _FILE_JOBS.get(job_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="Trabajo no encontrado o expirado.")
+
+        now = time.monotonic()
+        end_t = rec["finished_mono"] or now
+        elapsed = max(0.1, end_t - rec["created_mono"])
+        pct = rec["progress_pct"]
+
+        eta_seconds: float | None = None
+        if rec["status"] == "running" and 5 <= pct < 100:
+            eta_seconds = round(elapsed * ((100 - pct) / pct), 1)
+        elif rec["status"] == "done":
+            eta_seconds = 0.0
+
+        body: dict[str, Any] = {
+            "job_id": rec["job_id"],
+            "filename": rec["filename"],
+            "status": rec["status"],
+            "progress_pct": pct,
+            "stage": rec["stage"],
+            "elapsed_seconds": round(elapsed, 1),
+            "eta_seconds": eta_seconds,
+            "error": rec["error"],
+        }
+        if rec["status"] == "done":
+            body["result"] = rec["result"]
+    return JSONResponse(content=body)
+
+
 @app.post("/api/process/file", dependencies=[Depends(verify_access_key)])
 async def api_process_file(
     file: UploadFile = File(...),
@@ -287,4 +444,4 @@ async def api_process_file_download(
 
 
 # Montar MCP Streamable HTTP al final para exponer /mcp sin redireccion 307 y sin interferir con / o /api/*
-app.mount("/", mcp_http_app)
+app.mount("/", _mcp_asgi_proxy)

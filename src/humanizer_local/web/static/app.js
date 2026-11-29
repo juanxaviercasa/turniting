@@ -213,17 +213,20 @@
       return;
     }
     const targetScan = neural.after || neural;
+    const sampleNoteHtml = neural.sampling_note
+      ? `<div style="margin-bottom:8px; padding:8px 10px; border-radius:7px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); font-size:12.5px;">ℹ️ ${escapeHtml(neural.sampling_note)}</div>`
+      : "";
     const headerHtml = neural.before && neural.after
       ? `<div style="margin-bottom:10px; padding:10px; border:1px solid var(--border); border-radius:8px;">
            <strong>Comparación Neuronal (${escapeHtml(neural.model)}):</strong>
            Antes: <strong>${neural.before.calibrated_ai_pct ?? neural.before.document_raw_ai_pct}%</strong> (${escapeHtml(neural.before.verdict)})
            → Después: <strong>${neural.after.calibrated_ai_pct ?? neural.after.document_raw_ai_pct}%</strong> (${escapeHtml(neural.after.verdict)})
            · Media por oración: ${neural.before.sentence_mean_ai_pct}% → ${neural.after.sentence_mean_ai_pct}%
-         </div>`
+         </div>${sampleNoteHtml}`
       : `<div style="margin-bottom:10px; padding:10px; border:1px solid var(--border); border-radius:8px;">
            <strong>Escaneo Neuronal (${escapeHtml(targetScan.model)}):</strong>
            Calibrado: <strong>${targetScan.calibrated_ai_pct ?? targetScan.document_raw_ai_pct}%</strong> (${escapeHtml(targetScan.verdict)}) · Confianza: ${escapeHtml(targetScan.confidence)} · Oraciones marcadas: ${targetScan.flagged_sentences}/${targetScan.total_sentences}
-         </div>`;
+         </div>${sampleNoteHtml}`;
 
     const rows = (targetScan.sentences || [])
       .map((s) => {
@@ -407,11 +410,28 @@
     setSelectedFile(e.dataTransfer.files[0]);
   });
 
+  function updateFileProgressUI(pct, stage, elapsedSec, etaSec) {
+    $("fileProgressCard").style.display = "block";
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    $("fileProgressPct").textContent = `${clamped}%`;
+    $("fileProgressFill").style.width = `${clamped}%`;
+    $("fileProgressStage").textContent = stage || "Procesando...";
+    const etaTxt =
+      clamped >= 100
+        ? "Completado"
+        : etaSec !== null && etaSec !== undefined
+          ? `Faltan ~${Math.max(1, Math.round(etaSec))}s`
+          : "Calculando tiempo restante...";
+    $("fileProgressTime").textContent = `Transcurrido: ${(elapsedSec || 0).toFixed(1)}s · ${etaTxt}`;
+  }
+
   $("btnProcessFile").addEventListener("click", async () => {
     if (!selectedFile) return;
     const btn = $("btnProcessFile");
     btn.disabled = true;
     btn.textContent = "Procesando archivo...";
+    $("btnDownloadFile").style.display = "none";
+    updateFileProgressUI(2, "Subiendo archivo a memoria RAM local...", 0, null);
 
     try {
       const fd = new FormData();
@@ -424,15 +444,34 @@
       fd.append("use_neural", String($("fileUseNeural").checked));
       fd.append("neural_model", $("fileNeuralModel").value);
 
-      const res = await fetch("/api/process/file", { method: "POST", headers: authHeaders(), body: fd });
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
+      const startRes = await fetch("/api/jobs/file", { method: "POST", headers: authHeaders(), body: fd });
+      if (!startRes.ok) throw new Error(await startRes.text());
+      const { job_id } = await startRes.json();
+
+      let data = null;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 400));
+        const pollRes = await fetch(`/api/jobs/${job_id}`, { headers: authHeaders() });
+        if (!pollRes.ok) throw new Error(await pollRes.text());
+        const job = await pollRes.json();
+
+        updateFileProgressUI(job.progress_pct, job.stage, job.elapsed_seconds, job.eta_seconds);
+        btn.textContent = `Procesando (${job.progress_pct}%)...`;
+
+        if (job.status === "done") {
+          data = job.result;
+          break;
+        }
+        if (job.status === "failed") {
+          throw new Error(job.error || "Error durante el procesamiento del archivo.");
+        }
+      }
 
       lastFileDownload = data.download;
       $("btnDownloadFile").style.display = "inline-flex";
       $("fileReportCard").style.display = "block";
       $("fileMetaSummary").textContent =
-        `${data.file.file_category.toUpperCase()} · ${data.elapsed_ms} ms · Metadatos eliminados: ${data.file.metadata_removed_count} · C2PA: ${data.file.c2pa_detected ? "DETECTADO Y PURGADO" : "No"} · Unicode purgados: ${data.file.unicode_removed_count}`;
+        `${data.file.file_category.toUpperCase()} · ${(data.elapsed_ms / 1000).toFixed(1)} s · Metadatos eliminados: ${data.file.metadata_removed_count} · C2PA: ${data.file.c2pa_detected ? "DETECTADO Y PURGADO" : "No"} · Unicode purgados: ${data.file.unicode_removed_count}`;
 
       if (data.neural) {
         $("fileNeuralBox").style.display = "block";
@@ -459,6 +498,7 @@
 
       showToast(`Archivo listo: ${data.download.filename}`);
     } catch (err) {
+      updateFileProgressUI(0, `Error: ${err.message}`, 0, 0);
       showToast(`Error al procesar archivo: ${err.message}`);
     } finally {
       btn.disabled = false;

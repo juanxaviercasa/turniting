@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Callable
 
 from humanizer_local.core.aidetect_client import compare_texts_neural
 from humanizer_local.core.doc_processor import FileProcessResult, process_file_bytes
@@ -11,6 +11,8 @@ from humanizer_local.core.ollama_client import rewrite_with_local_ollama
 from humanizer_local.core.stylometry import analyze_text, build_word_diff
 from humanizer_local.core.text_engine import EngineOptions, transform_text_deterministic
 from humanizer_local.core.unicode_forensics import scrub_unicode
+
+ProgressCb = Callable[[int, str], None]
 
 
 def run_text_pipeline_core(text: str, options: EngineOptions) -> tuple[str, dict[str, Any]]:
@@ -120,9 +122,13 @@ def process_file_full(
     metadata_mode: str = "strip",
     use_neural: bool = False,
     neural_model: str | None = None,
+    progress_cb: ProgressCb | None = None,
 ) -> tuple[FileProcessResult, dict[str, Any]]:
     """Procesa cualquier archivo soportado y genera su auditoria estilometrica + forense + neuronal."""
     t0 = time.perf_counter()
+
+    if progress_cb:
+        progress_cb(6, f"Validando {filename} ({len(raw_bytes) / 1024:.1f} KB)...")
 
     def _run_text(txt: str, opts: EngineOptions) -> str:
         cleaned, _ = run_text_pipeline_core(txt, opts)
@@ -134,26 +140,38 @@ def process_file_full(
         _run_text,
         options,
         metadata_mode=metadata_mode,
+        progress_cb=progress_cb,
     )
+
+    if progress_cb:
+        progress_cb(68, "Calculando auditoría estilométrica (ZipPy, burstiness, MATTR)...")
 
     before_m = analyze_text(file_res.extracted_before_text, options.language).to_dict() if file_res.extracted_before_text.strip() else None
     after_m = analyze_text(file_res.extracted_after_text, options.language).to_dict() if file_res.extracted_after_text.strip() else None
 
     neural_report: dict[str, Any] | None = None
     if use_neural and file_res.extracted_before_text.strip() and file_res.extracted_after_text.strip():
+        if progress_cb:
+            progress_cb(72, "Enviando muestra al Detector Neuronal local (ai-detect)...")
         try:
             neural_report = compare_texts_neural(
                 file_res.extracted_before_text,
                 file_res.extracted_after_text,
                 model=neural_model,
+                progress_cb=progress_cb,
             )
         except Exception as exc:
             neural_report = {
                 "available": False,
                 "error": f"Detector neuronal local no disponible ({exc}).",
             }
+    elif progress_cb:
+        progress_cb(95, "Finalizando empaquetado limpio...")
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    if progress_cb:
+        progress_cb(100, f"Completado en {elapsed_ms / 1000:.1f}s.")
 
     report = {
         "elapsed_ms": elapsed_ms,
