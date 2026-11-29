@@ -19,6 +19,7 @@
       <span class="pill pill-green"><span class="dot"></span><span data-i18n="badge_offline">100% Local · 0 Servidores Externos</span></span>
       <span id="neuralPill" class="pill pill-amber"><span class="dot"></span>Detector Neuronal: comprobando...</span>
       <span id="ollamaPill" class="pill pill-amber"><span class="dot"></span>Ollama local: comprobando...</span>
+      <button id="btnOpenHelp" class="btn" type="button">? Ayuda y Glosario</button>
       <button id="themeBtn" class="btn" type="button" data-i18n="btn_theme_light">Modo Claro</button>
     </div>
   </header>
@@ -28,6 +29,7 @@
       <button class="tab-btn active" data-tab="panel-text" data-i18n="tab_text">Editor de Texto y Auditoría</button>
       <button class="tab-btn" data-tab="panel-files" data-i18n="tab_files">Archivos, C2PA y Lotes ZIP</button>
       <button class="tab-btn" data-tab="panel-system" data-i18n="tab_system">Inspector del Sistema y CLI</button>
+      <button class="tab-btn" data-tab="panel-help">Manual y Glosario (Ayuda)</button>
     </nav>
 
     <!-- PESTANA 1: EDITOR DE TEXTO Y AUDITORIA -->
@@ -270,6 +272,121 @@ uv run purgalocal clean borrador.md --ollama --ollama-model llama3.2
 
 # Levantar el servidor web local
 uv run purgalocal serve --host 127.0.0.1 --port 8000</div>
+      </div>
+    </section>
+
+    <!-- PESTANA 4: MANUAL Y GLOSARIO (AYUDA INTEGRADA) -->
+    <section id="panel-help" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>Glosario de Números y Métricas — ¿Qué significa cada cifra?</span>
+          <span class="pill pill-green"><span class="dot"></span>Guía integrada 100% offline</span>
+        </div>
+        <div class="glossary-wrap">
+          <table class="glossary-table">
+            <thead>
+              <tr>
+                <th style="width:220px;">Indicador / Número</th>
+                <th style="width:155px;">Valor ideal</th>
+                <th>Qué significa en palabras simples</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Índice de Uniformidad / Riesgo Estilométrico (0 – 100)</strong></td>
+                <td><strong class="good">Menor a 20</strong></td>
+                <td>Mide qué tan mecánico o repetitivo es el texto (clichés IA, longitud plana de oraciones y patrones de molde). Ejemplo: pasar de <code>45.8 → 12.0</code> significa una limpieza estilométrica excelente.</td>
+              </tr>
+              <tr>
+                <td><strong>Detector Neuronal (Antes % → Después %)</strong></td>
+                <td><strong class="good">0 % – 19 %</strong></td>
+                <td>Puntaje global calibrado del modelo neuronal local (<code>gpttrace-150m</code>). Se compara con las bandas públicas de <strong>Turnitin AI Writing Indicator</strong>: <code>0–19 %</code> zona segura (<code>*%</code>), <code>20–39 %</code> revisión focalizada y <code>40–100 %</code> riesgo alto.</td>
+              </tr>
+              <tr>
+                <td><strong>Media por oración (%)</strong></td>
+                <td><strong class="good">Menor a 55 %</strong></td>
+                <td>Promedio simple de probabilidad IA de todas las oraciones. Puede verse más alto que el puntaje global cuando hay títulos en MAYÚSCULAS o listas cortas; úsalo junto con la tabla oración por oración (semáforo verde/ámbar/rojo).</td>
+              </tr>
+              <tr>
+                <td><strong>Intensidad (0 % – 100 %)</strong></td>
+                <td><strong>65 % (equilibrio)</strong></td>
+                <td><code>0 %</code> solo limpia Unicode/metadatos sin tocar palabras; <code>25–50 %</code> cambios suaves; <code>65 %</code> elimina clichés IA, rota ~41 % de sinónimos y divide ~37 % de oraciones largas; <code>85–100 %</code> aplica máxima variación determinística.</td>
+              </tr>
+              <tr>
+                <td><strong>Clichés de IA (Wikipedia Signs)</strong></td>
+                <td><strong class="good">0</strong></td>
+                <td>Frases de molde típicas de modelos de lenguaje (ej. <em>«en el acelerado mundo actual»</em>, <em>«desempeña un papel fundamental»</em>, <em>«cabe destacar que»</em>). Al llegar a <code>0</code>, la limpieza determinista ya eliminó todos los clichés detectados.</td>
+              </tr>
+              <tr>
+                <td><strong>Huellas Unicode Invisibles / Homóglifos</strong></td>
+                <td><strong class="good">0</strong></td>
+                <td>Caracteres invisibles (<code>U+200B</code>, <code>Tag Block</code>, controles <code>Bidi</code>) o letras cirílicas/griegas idénticas a latinas. Turnitin activa alertas de integridad (<em>Hidden Text / Replaced Characters</em>) si encuentra estas marcas.</td>
+              </tr>
+              <tr>
+                <td><strong>Metadatos / C2PA / <code>w:rsid*</code></strong></td>
+                <td><strong class="good">Purgados</strong></td>
+                <td>Autor, fechas, historial interno de sesiones de edición de Word (<code>w:rsid*</code>), <code>docProps</code>, EXIF de fotos y manifiestos <code>C2PA</code> de origen IA. PurgaLocal los elimina sin alterar tus estilos ni tablas.</td>
+              </tr>
+              <tr>
+                <td><strong>Burstiness (CV — Coeficiente de Variación)</strong></td>
+                <td><strong class="good">&ge; 0.45</strong></td>
+                <td>Mide la variación natural entre oraciones cortas y largas. Los textos humanos suelen alternar ritmo (<code>0.45</code> a <code>1.20+</code>); valores muy bajos (<code>&lt; 0.30</code>) indican cadencia uniforme típica de IA.</td>
+              </tr>
+              <tr>
+                <td><strong>Diversidad Léxica (MATTR, 0.00 – 1.00)</strong></td>
+                <td><strong class="good">&ge; 0.70</strong></td>
+                <td>Riqueza de vocabulario calculada en ventanas móviles de 50 palabras (no se distorsiona en tesis largas). Valores cercanos a <code>0.75–0.85</code> reflejan vocabulario rico y natural.</td>
+              </tr>
+              <tr>
+                <td><strong>Entropía ZipPy (LZMA, 0.00 – 1.00)</strong></td>
+                <td><strong class="good">Más alto = mejor</strong></td>
+                <td>Mide cuánta información nueva aporta tu texto al comprimirlo contra un patrón típico de LLM. Mientras más sube después de limpiar, menos predecible es el texto.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="help-grid">
+        <div class="card">
+          <div class="card-title">Cómo funciona el sistema (2 partes integradas)</div>
+          <ul class="forensic-list" style="max-height:none;">
+            <li class="forensic-item"><span><strong>1. El Purgador (<code>:8000</code>):</strong> es esta interfaz web. Limpia Unicode, texto blanco (<code>#FFFFFF</code>), metadatos/C2PA, clichés IA y exporta <strong>Word limpio</strong>, <strong>PDF limpio</strong> e <strong>Informes HTML/JSON</strong>.</span><strong class="good">Principal</strong></li>
+            <li class="forensic-item"><span><strong>2. El Detector Neuronal (<code>:8765</code>):</strong> es el servicio privado <code>ai-detect</code> en modo 100 % offline. Aparece en la pastilla verde superior (<code>Detector Neuronal: gpttrace-150m</code>) y en la casilla del menú izquierdo.</span><strong class="good">Offline</strong></li>
+            <li class="forensic-item"><span><strong>Nota de idioma:</strong> <code>gpttrace-150m</code> está calibrado para <strong>inglés</strong>. En tesis en español suele puntuar alto carátulas o títulos en MAYÚSCULAS; céntrate en los párrafos narrativos del cuerpo de la tesis.</span><strong class="warn">ES / EN</strong></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Cómo interpretar las opciones de archivo</div>
+          <ul class="forensic-list" style="max-height:none;">
+            <li class="forensic-item"><span><strong>Modo Cero Expansión (1:1):</strong> mantiene prácticamente el mismo conteo exacto de palabras (útil en artículos con límite estricto).</span><strong>1:1</strong></li>
+            <li class="forensic-item"><span><strong>Purgar texto blanco (<code>#FFFFFF</code>):</strong> elimina texto oculto en blanco o invisible en Word sin tocar el texto negro visible.</span><strong>Word</strong></li>
+            <li class="forensic-item"><span><strong>Alcance Rápido vs. Completo:</strong> ambos limpian el <strong>100 % de la tesis</strong>. <em>Rápido</em> evalúa una muestra de inicio/centro/fin (~20–45 s); <em>Completo</em> evalúa neuronalmente bloque por bloque toda la tesis.</span><strong>135+ págs</strong></li>
+            <li class="forensic-item"><span><strong>Términos protegidos:</strong> palabras separadas por coma que el motor nunca modificará (ej. <code>PhET, SPSS, UNESCO</code>).</span><strong>Seguro</strong></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Cómo dejar tu tesis lista para Turnitin (Pasos reales)</div>
+          <ol class="readiness-steps" style="margin-top:0;">
+            <li><strong>Pasa tu `.docx` una vez a Intensidad 65 %</strong> y descarga tu Word/PDF limpio junto con el <strong>Informe (.html)</strong>.</li>
+            <li><strong>Revisa el Semáforo de Preparación:</strong> si ya marcó <code>0</code> clichés IA, <code>0</code> Unicode y riesgo <code>&lt; 20</code>, <strong>NO necesitas repetir otra pasada automática 0 % IA</strong>.</li>
+            <li><strong>Para bajar más el % neuronal:</strong> revisa solo los <strong>párrafos narrativos marcados en rojo (&ge;75 % IA)</strong> en el informe (ignorando carátula/índices) y reescribe su sintaxis con tu propia voz, con <strong>Ollama local</strong> o con tu IA conectada por <strong>MCP</strong>.</li>
+            <li><strong>Similitud / Plagio (reporte aparte en Turnitin):</strong> verifica siempre que las citas textuales lleven comillas y referencia APA/IEEE correcta y que las fuentes externas estén bien parafraseadas.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Conexión automática por MCP (ChatGPT, Antigravity, Claude)</div>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">
+            El servidor MCP se configura <strong>una sola vez</strong> y queda conectado automáticamente para tus siguientes sesiones:
+          </p>
+          <ul class="forensic-list" style="max-height:none;">
+            <li class="forensic-item"><span><strong>Modo 100 % local (Antigravity / Claude Desktop / Cursor):</strong> comando STDIO <code>uv run purgalocal-mcp</code> (soporta leer y limpiar archivos locales <code>.docx</code>/<code>.pdf</code>) o HTTP local <code>http://127.0.0.1:8000/mcp</code>.</span><strong class="good">Local</strong></li>
+            <li class="forensic-item"><span><strong>Modo remoto (ChatGPT / agentes web):</strong> registra la URL <code>https://tu-dominio/mcp</code> en conectores MCP (solo RAM, sin acceso al disco).</span><strong class="good">HTTPS</strong></li>
+          </ul>
+        </div>
       </div>
     </section>
   </main>

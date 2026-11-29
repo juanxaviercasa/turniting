@@ -72,14 +72,25 @@
   themeBtn.addEventListener("click", () => applyTheme(!document.body.classList.contains("light-theme")));
 
   // Pestanas principales
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      $(btn.getAttribute("data-tab")).classList.add("active");
+  function activateTab(tabId) {
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tab") === tabId);
     });
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === tabId);
+    });
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
   });
+
+  if ($("btnOpenHelp")) {
+    $("btnOpenHelp").addEventListener("click", () => {
+      activateTab("panel-help");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
 
   // Subpestanas de resultado (Limpio / Diff / Mapa Unicode / Diagnostico Neuronal)
   document.querySelectorAll(".subtab").forEach((btn) => {

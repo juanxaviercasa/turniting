@@ -335,14 +335,22 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
     </section>
 
     <section class="card">
-      <h2>Guía rápida: cómo leer este informe y usar PurgaLocal Studio</h2>
-      <ul style="margin:0; padding-left:18px; font-size:13px; color:var(--muted); display:grid; gap:6px;">
-        <li><strong>Dos motores integrados:</strong> <em>PurgaLocal Studio</em> (<code>:8000</code>) realiza la limpieza forense (Unicode, metadatos, texto blanco, clichés IA y exportación limpia a Word/PDF), mientras <em>ai-detect</em> (<code>:8765</code>, 100 % offline) aporta la puntuación neuronal <em>Antes → Después</em>.</li>
-        <li><strong>Intensidad de limpieza (0–100 %):</strong> <code>0 %</code> solo purga huellas técnicas/metadatos sin tocar palabras; <code>65 %</code> (recomendado) ofrece equilibrio académico eliminando clichés IA y variando ritmo sin alterar el sentido; <code>85–100 %</code> aplica máxima variación léxica determinística.</li>
-        <li><strong>Cómo leer el semáforo neuronal:</strong> <span class="badge good">Verde (&lt;55 %)</span> redacción natural; <span class="badge warn">Ámbar (55–74 %)</span> ritmo algo uniforme; <span class="badge bad">Rojo (&ge;75 %)</span> prioridad de revisión manual o reescritura asistida.</li>
-        <li><strong>Nota de idioma del detector neuronal:</strong> el modelo local <code>gpttrace-150m</code> está calibrado para inglés, por lo que en tesis en español puede marcar alto carátulas en MAYÚSCULAS o encabezados formales. Prioriza siempre los párrafos narrativos del cuerpo del documento.</li>
-        <li><strong>Cómo bajar aún más el porcentaje de IA:</strong> reformula únicamente los párrafos marcados en rojo conservando citas y datos, sube la intensidad a <code>80–90 %</code>, o usa el modo híbrido con <strong>Ollama local</strong> / agente IA conectado por <strong>MCP</strong>.</li>
-      </ul>
+      <h2>Glosario rápido: qué significa cada número de este informe</h2>
+      <table>
+        <thead>
+          <tr><th style="width:210px;">Métrica / Concepto</th><th style="width:125px;">Valor ideal</th><th>Interpretación práctica</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Riesgo Estilométrico (0–100)</strong></td><td><span class="badge good">&lt; 20</span></td><td>Uniformidad mecánica y clichés detectados. Menor = redacción más natural.</td></tr>
+          <tr><td><strong>Detector Neuronal (%)</strong></td><td><span class="badge good">0% – 19%</span></td><td>Referencia Turnitin AI Writing: <code>0–19%</code> zona segura (<code>*%</code>), <code>20–39%</code> revisión focalizada, <code>&ge;40%</code> riesgo alto.</td></tr>
+          <tr><td><strong>Clichés IA / Unicode</strong></td><td><span class="badge good">0 / 0</span></td><td>Frases de molde LLM y caracteres invisibles/homóglifos (evita alertas <em>Hidden Text / Replaced Characters</em> de Turnitin).</td></tr>
+          <tr><td><strong>Burstiness (CV)</strong></td><td><span class="badge good">&ge; 0.45</span></td><td>Variación de longitud entre oraciones cortas y largas; valores bajos (&lt;0.30) reflejan cadencia uniforme.</td></tr>
+          <tr><td><strong>Diversidad (MATTR)</strong></td><td><span class="badge good">&ge; 0.70</span></td><td>Riqueza de vocabulario móvil (ventanas de 50 palabras, de 0.00 a 1.00).</td></tr>
+          <tr><td><strong>Entropía ZipPy (LZMA)</strong></td><td><span class="badge good">Más alto</span></td><td>Compresión incremental frente a texto LLM; mayor valor = menor previsibilidad mecánica.</td></tr>
+          <tr><td><strong>Intensidad (0–100%)</strong></td><td><strong>65% rec.</strong></td><td><code>0%</code> solo metadatos/Unicode; <code>65%</code> equilibrio académico; <code>85–100%</code> máxima variación determinística.</td></tr>
+        </tbody>
+      </table>
+      <p class="subtext" style="margin-top:8px;"><strong>Nota de idioma:</strong> el modelo neuronal local <code>gpttrace-150m</code> está calibrado para inglés, por lo que en tesis en español suele puntuar alto carátulas en MAYÚSCULAS. Prioriza siempre los párrafos narrativos del cuerpo del documento.</p>
     </section>
 
     <footer>Generado 100% en local por PurgaLocal Studio · Cero servidores externos · Cero retención en disco.</footer>
