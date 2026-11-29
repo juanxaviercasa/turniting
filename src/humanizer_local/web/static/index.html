@@ -52,6 +52,7 @@
               <strong id="intensityVal">65%</strong>
             </label>
             <input id="intensityRange" type="range" min="0" max="100" value="65" />
+            <small style="display:block; margin-top:4px; font-size:11.5px; color:var(--text-muted);">0% = solo metadatos/Unicode · 65% = equilibrio académico · 85–100% = máxima variación</small>
           </div>
 
           <label class="check-row"><input id="chkUnicode" type="checkbox" checked /> <span data-i18n="opt_unicode">Purgar Unicode invisible, Tags y homóglifos</span></label>
@@ -163,6 +164,7 @@
           <div class="control-group">
             <label for="fileIntensity">Intensidad: <strong id="fileIntensityVal">65%</strong></label>
             <input id="fileIntensity" type="range" min="0" max="100" value="65" />
+            <small style="display:block; margin-top:4px; font-size:11.5px; color:var(--text-muted);">0% = solo metadatos/Unicode · 65% = equilibrio académico · 85–100% = máxima variación</small>
           </div>
           <div class="control-group">
             <label for="fileMetaMode" data-i18n="files_meta_mode">Política de metadatos</label>
@@ -242,6 +244,14 @@
       <div class="card">
         <div class="card-title" data-i18n="system_heading">Verificación de privacidad local, reglas cargadas y CLI</div>
         <div id="systemStatusGrid" class="metrics-grid" style="margin-bottom:16px;"></div>
+
+        <div class="card-title" style="margin-top:12px;">Guía rápida de funcionamiento (2 servicios integrados + informes)</div>
+        <ul class="forensic-list" style="max-height:none; margin-bottom:16px;">
+          <li class="forensic-item"><span><strong>1. El Purgador (:8000):</strong> esta interfaz realiza limpieza Unicode, metadatos/C2PA, texto blanco Word, reestructuración 0 % IA, exportación Word/PDF e informes descargables.</span><strong class="good">Activo</strong></li>
+          <li class="forensic-item"><span><strong>2. El Detector Neuronal (:8765):</strong> corre oculto en modo offline (<code>ai-detect</code>) para puntuar <em>Antes → Después</em>; si está apagado, el purgador sigue funcionando al 100 %.</span><strong class="good">Local</strong></li>
+          <li class="forensic-item"><span><strong>3. Intensidad (0–100 %):</strong> 0 % solo limpia metadatos/Unicode sin tocar palabras; 65 % es el punto equilibrado para tesis; 85–100 % aplica máxima variación determinística.</span><strong class="good">65% rec.</strong></li>
+          <li class="forensic-item"><span><strong>4. Cómo bajar más el % IA:</strong> descarga el <em>Informe (.html)</em>, revisa solo los párrafos marcados en rojo (ignora carátula en mayúsculas) o conecta un agente IA por <strong>MCP</strong> (<code>/mcp</code> o <code>purgalocal-mcp</code>) / <strong>Ollama local</strong>.</span><strong class="good">MCP / Ollama</strong></li>
+        </ul>
 
         <div class="card-title" style="margin-top:12px;">Comandos rápidos de consola (CLI)</div>
         <div class="code-block"># Auditar un archivo sin modificarlo (Unicode, C2PA, ZipPy, Burstiness)

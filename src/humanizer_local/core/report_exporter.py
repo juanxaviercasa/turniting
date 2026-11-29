@@ -232,6 +232,17 @@ def build_report_html_bytes(report: dict[str, Any], title: str = "Informe Forens
       </table>
     </section>
 
+    <section class="card">
+      <h2>Guía rápida: cómo leer este informe y usar PurgaLocal Studio</h2>
+      <ul style="margin:0; padding-left:18px; font-size:13px; color:var(--muted); display:grid; gap:6px;">
+        <li><strong>Dos motores integrados:</strong> <em>PurgaLocal Studio</em> (<code>:8000</code>) realiza la limpieza forense (Unicode, metadatos, texto blanco, clichés IA y exportación limpia a Word/PDF), mientras <em>ai-detect</em> (<code>:8765</code>, 100 % offline) aporta la puntuación neuronal <em>Antes → Después</em>.</li>
+        <li><strong>Intensidad de limpieza (0–100 %):</strong> <code>0 %</code> solo purga huellas técnicas/metadatos sin tocar palabras; <code>65 %</code> (recomendado) ofrece equilibrio académico eliminando clichés IA y variando ritmo sin alterar el sentido; <code>85–100 %</code> aplica máxima variación léxica determinística.</li>
+        <li><strong>Cómo leer el semáforo neuronal:</strong> <span class="badge good">Verde (&lt;55 %)</span> redacción natural; <span class="badge warn">Ámbar (55–74 %)</span> ritmo algo uniforme; <span class="badge bad">Rojo (&ge;75 %)</span> prioridad de revisión manual o reescritura asistida.</li>
+        <li><strong>Nota de idioma del detector neuronal:</strong> el modelo local <code>gpttrace-150m</code> está calibrado para inglés, por lo que en tesis en español puede marcar alto carátulas en MAYÚSCULAS o encabezados formales. Prioriza siempre los párrafos narrativos del cuerpo del documento.</li>
+        <li><strong>Cómo bajar aún más el porcentaje de IA:</strong> reformula únicamente los párrafos marcados en rojo conservando citas y datos, sube la intensidad a <code>80–90 %</code>, o usa el modo híbrido con <strong>Ollama local</strong> / agente IA conectado por <strong>MCP</strong>.</li>
+      </ul>
+    </section>
+
     <footer>Generado 100% en local por PurgaLocal Studio · Cero servidores externos · Cero retención en disco.</footer>
   </div>
 </body>
