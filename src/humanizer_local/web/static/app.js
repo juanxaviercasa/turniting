@@ -16,6 +16,7 @@
     "In conclusion, utilizing holistic strategies will pave the way for seamless outcomes.\u200C\uFEFF";
 
   let lastCleanText = "";
+  let lastTextReport = null;
   let lastFileDownload = null;
   let selectedFile = null;
   let authRequired = false;
@@ -318,6 +319,7 @@
       const data = await res.json();
 
       lastCleanText = data.cleaned_text;
+      lastTextReport = data;
       $("outputClean").textContent = data.cleaned_text;
       $("elapsedBadge").textContent = `Procesado en ${data.elapsed_ms} ms (local)`;
       renderMetrics(data.before_metrics, data.after_metrics, data.neural);
@@ -356,6 +358,13 @@
         }),
       });
       const data = await res.json();
+      lastTextReport = {
+        elapsed_ms: 0,
+        before_metrics: data.metrics,
+        after_metrics: null,
+        stages: { unicode: data.unicode },
+        neural: data.neural,
+      };
       renderMetrics(data.metrics, null, data.neural);
       renderUnicodeFindings(data.unicode);
       renderNeuralDetails(data.neural);
@@ -385,6 +394,31 @@
     URL.revokeObjectURL(url);
   });
 
+  async function downloadTextReport(fmt) {
+    if (!lastTextReport) return showToast("Primero ejecuta una limpieza o auditoría para descargar el informe.");
+    try {
+      const res = await fetch(`/api/report/export?format=${fmt}`, {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(lastTextReport),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = `informe_texto_purgalocal.${fmt}`;
+      a.click();
+      URL.revokeObjectURL(objUrl);
+      showToast(`Informe ${fmt.toUpperCase()} descargado.`);
+    } catch (err) {
+      showToast(`Error al descargar informe: ${err.message}`);
+    }
+  }
+
+  $("btnDownloadTextReportHtml").addEventListener("click", () => downloadTextReport("html"));
+  $("btnDownloadTextReportJson").addEventListener("click", () => downloadTextReport("json"));
+
   // --- ARCHIVOS Y LOTES ZIP ---
   const dropzone = $("dropzone");
   const fileInput = $("fileInput");
@@ -397,6 +431,8 @@
     $("btnDownloadFile").style.display = "none";
     $("btnDownloadDocx").style.display = "none";
     $("btnDownloadPdf").style.display = "none";
+    $("btnDownloadFileReportHtml").style.display = "none";
+    $("btnDownloadFileReportJson").style.display = "none";
   }
 
   dropzone.addEventListener("click", () => fileInput.click());
@@ -435,6 +471,8 @@
     $("btnDownloadFile").style.display = "none";
     $("btnDownloadDocx").style.display = "none";
     $("btnDownloadPdf").style.display = "none";
+    $("btnDownloadFileReportHtml").style.display = "none";
+    $("btnDownloadFileReportJson").style.display = "none";
     updateFileProgressUI(2, "Subiendo archivo a memoria RAM local...", 0, null);
 
     try {
@@ -486,6 +524,8 @@
       } else {
         $("btnDownloadFile").style.display = "inline-flex";
       }
+      if (data.download.report_html_url) $("btnDownloadFileReportHtml").style.display = "inline-flex";
+      if (data.download.report_json_url) $("btnDownloadFileReportJson").style.display = "inline-flex";
       $("fileReportCard").style.display = "block";
       $("fileMetaSummary").textContent =
         `${data.file.file_category.toUpperCase()} · ${(data.elapsed_ms / 1000).toFixed(1)} s · Metadatos eliminados: ${data.file.metadata_removed_count} · C2PA: ${data.file.c2pa_detected ? "DETECTADO Y PURGADO" : "No"} · Unicode purgados: ${data.file.unicode_removed_count}`;
@@ -560,6 +600,16 @@
   $("btnDownloadPdf").addEventListener("click", () => {
     if (!lastFileDownload || !lastFileDownload.pdf_url) return;
     triggerStreamDownload(lastFileDownload.pdf_url, lastFileDownload.pdf_filename, $("btnDownloadPdf"), "Generando PDF limpio (conservando formato)...");
+  });
+
+  $("btnDownloadFileReportHtml").addEventListener("click", () => {
+    if (!lastFileDownload || !lastFileDownload.report_html_url) return;
+    triggerStreamDownload(lastFileDownload.report_html_url, lastFileDownload.report_html_filename, $("btnDownloadFileReportHtml"), "Generando informe HTML...");
+  });
+
+  $("btnDownloadFileReportJson").addEventListener("click", () => {
+    if (!lastFileDownload || !lastFileDownload.report_json_url) return;
+    triggerStreamDownload(lastFileDownload.report_json_url, lastFileDownload.report_json_filename, $("btnDownloadFileReportJson"), "Generando informe JSON...");
   });
 
   // --- INSPECTOR DE SISTEMA, DETECTOR NEURONAL Y OLLAMA LOCAL ---

@@ -318,3 +318,20 @@ def test_async_file_job_progress_white_text_and_streaming_docx_pdf_download() ->
             pdf_reader = PdfReader(io.BytesIO(dl_pdf.content))
             assert len(pdf_reader.pages) >= 1
             assert not (pdf_reader.metadata and pdf_reader.metadata.get("/Author"))
+
+        # Descarga de informes forenses (HTML imprimible y JSON)
+        rep_html = client.get(res["download"]["report_html_url"])
+        assert rep_html.status_code == 200
+        assert "Informe Forense" in rep_html.text
+        assert "window.print()" in rep_html.text
+
+        rep_json = client.get(res["download"]["report_json_url"])
+        assert rep_json.status_code == 200
+        rep_data = rep_json.json()
+        assert rep_data["file"]["filename"] == "tesis_prueba.docx"
+        assert "generated_at" in rep_data
+
+        # Exportacion de informe desde el editor de texto
+        txt_rep = client.post("/api/report/export?format=html", json=rep_data)
+        assert txt_rep.status_code == 200
+        assert "Informe Forense" in txt_rep.text

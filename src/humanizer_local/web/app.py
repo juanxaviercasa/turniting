@@ -30,6 +30,7 @@ from humanizer_local.core.exporters import (
 )
 from humanizer_local.core.ollama_client import check_ollama_status
 from humanizer_local.core.pipeline import process_file_full, process_text_full
+from humanizer_local.core.report_exporter import build_report_html_bytes, build_report_json_bytes
 from humanizer_local.core.rules_loader import get_rules_inventory
 from humanizer_local.core.stylometry import analyze_text
 from humanizer_local.core.text_engine import EngineOptions
@@ -345,6 +346,10 @@ async def api_start_file_job(
                     "pdf_filename": f"{stem}.pdf",
                     "pdf_url": f"/api/jobs/{job_id}/download?format=pdf" if can_pdf else None,
                     "pdf_engine": pdf_engine.get("engine"),
+                    "report_html_filename": f"informe_{stem}.html",
+                    "report_html_url": f"/api/jobs/{job_id}/report?format=html",
+                    "report_json_filename": f"informe_{stem}.json",
+                    "report_json_url": f"/api/jobs/{job_id}/report?format=json",
                 },
             }
             with _FILE_JOBS_LOCK:
@@ -471,6 +476,63 @@ def api_download_file_job(job_id: str, format: str = "original") -> StreamingRes
     return StreamingResponse(
         io.BytesIO(target_bytes),
         media_type=target_mime,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+    )
+
+
+@app.get("/api/jobs/{job_id}/report", dependencies=[Depends(verify_access_key)])
+def api_download_file_report(job_id: str, format: str = "html") -> StreamingResponse:
+    """Descarga el informe forense y neuronal completo en HTML imprimible o JSON."""
+    fmt = (format or "html").strip().lower()
+    with _FILE_JOBS_LOCK:
+        rec = _FILE_JOBS.get(job_id)
+        if not rec or rec["status"] != "done" or not rec["result"]:
+            raise HTTPException(status_code=404, detail="Informe no disponible o trabajo aun en curso.")
+        result_payload = rec["result"]
+        out_name = rec["output_filename"] or rec["filename"] or "documento"
+
+    stem = Path(out_name).stem
+    if fmt == "json":
+        raw = build_report_json_bytes(result_payload)
+        fname = f"informe_{stem}.json"
+        mime = "application/json; charset=utf-8"
+    elif fmt == "html":
+        raw = build_report_html_bytes(result_payload, title=rec["filename"])
+        fname = f"informe_{stem}.html"
+        mime = "text/html; charset=utf-8"
+    else:
+        raise HTTPException(status_code=400, detail="Formato de informe invalido. Usa: html o json.")
+
+    safe_name = quote(fname)
+    return StreamingResponse(
+        io.BytesIO(raw),
+        media_type=mime,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+    )
+
+
+@app.post("/api/report/export", dependencies=[Depends(verify_access_key)])
+async def api_export_text_report(request: Request, format: str = "html") -> StreamingResponse:
+    """Exporta un informe de auditoria/limpieza de texto en HTML imprimible o JSON."""
+    payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Payload JSON invalido.")
+    fmt = (format or "html").strip().lower()
+    if fmt == "json":
+        raw = build_report_json_bytes(payload)
+        fname = "informe_texto_purgalocal.json"
+        mime = "application/json; charset=utf-8"
+    elif fmt == "html":
+        raw = build_report_html_bytes(payload, title="Auditoría de Texto — PurgaLocal Studio")
+        fname = "informe_texto_purgalocal.html"
+        mime = "text/html; charset=utf-8"
+    else:
+        raise HTTPException(status_code=400, detail="Formato invalido. Usa: html o json.")
+
+    safe_name = quote(fname)
+    return StreamingResponse(
+        io.BytesIO(raw),
+        media_type=mime,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
     )
 
