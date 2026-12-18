@@ -47,7 +47,8 @@ def check_ollama_status(base_url: str | None = None) -> OllamaStatus:
         )
 
     try:
-        with httpx.Client(timeout=2.0) as client:
+        fast_timeout = httpx.Timeout(connect=0.25, read=1.2, write=0.5, pool=0.5)
+        with httpx.Client(timeout=fast_timeout) as client:
             resp = client.get(f"{validated_url}/api/tags")
             resp.raise_for_status()
             payload = resp.json()

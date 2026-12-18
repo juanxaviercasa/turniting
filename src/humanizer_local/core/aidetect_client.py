@@ -59,7 +59,8 @@ def check_aidetect_status(base_url: str | None = None) -> AiDetectStatus:
         return AiDetectStatus(available=False, base_url=base_url or settings.aidetect_base_url, error=str(exc))
 
     try:
-        with httpx.Client(timeout=1.8) as client:
+        fast_timeout = httpx.Timeout(connect=0.25, read=1.5, write=0.5, pool=0.5)
+        with httpx.Client(timeout=fast_timeout) as client:
             resp = client.get(f"{validated}/api/state")
             resp.raise_for_status()
             data = resp.json()

@@ -151,6 +151,12 @@ def serve_index() -> HTMLResponse:
     return HTMLResponse(content=html)
 
 
+@app.get("/api/ping")
+def api_ping() -> dict[str, Any]:
+    """Comprobacion instantanea (<1ms) sin consultar Ollama ni ai-detect."""
+    return {"status": "ok", "version": __version__}
+
+
 @app.get("/api/health")
 def api_health() -> dict[str, Any]:
     ollama = check_ollama_status()
