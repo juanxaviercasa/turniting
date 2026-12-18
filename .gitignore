@@ -10,3 +10,4 @@ build/
 tmp_test_outputs/
 ejemplos_prueba/
 .ai-detect/
+.logs/
